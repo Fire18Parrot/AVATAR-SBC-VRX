@@ -85,5 +85,7 @@ The link packets and the binding packets are calculated on the board: one takes 
 
 A VTX that already knows the ID does not restart in the middle of the sequence. When the board went back to searching without a pause, it could not read a single block for 21 s, although strong signals kept arriving. With 3 s of silence first, the VTX answers at once. Our guess at the reason: the VTX holds on to the old link as long as it hears any call. With that pause the sequence ended after 16.5 s, and the normal picture was back about 5 s later. Reading the answer took under two seconds each time.
 
+With the VTX's bind button pressed, the VTX reports bind mode, restarts in the middle as expected, and the sequence took 9.0 s.
+
 ## 10. Open
-Endurance, recovery after a hang, other channels, binding a new VTX with its button, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.
+Endurance, recovery after a hang, other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.

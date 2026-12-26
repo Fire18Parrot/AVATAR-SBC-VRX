@@ -59,7 +59,7 @@ Menu, Transmission, "Bind an air unit". When the menu asks for it, press the bin
 
 The board makes up its own goggles ID at the first start and keeps it, together with the VTX's, in `/root/vrx/link`. Keep that file to yourself. To take over the place of goggles that are bound already, write both IDs into it instead, 8 hex digits each: `GOGGLES VTX`. The Android app of [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) shows them. Then keep those goggles off while the board runs.
 
-**Tested so far:** the whole sequence on the air, but only with a VTX that already knew this ID. Binding a new VTX with its button follows the sequence that works in AVATAR-OPENRF and has not been tried on this board yet. Expect to have to bind your goggles again afterwards.
+**Tested so far:** with one VTX, once with its bind button (9 seconds) and several times without. That VTX had been bound to the same ID before; a VTX that has never seen the board has not been tried. Expect to have to bind your goggles again afterwards.
 
 ## When it goes wrong
 - **The board disappears:** pull its plug for a few seconds.

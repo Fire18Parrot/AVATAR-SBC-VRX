@@ -14,7 +14,7 @@ This is a first public version from a desk, tested with one board and one VTX. *
 | Works | Not yet |
 |---|---|
 | Calling the VTX and receiving, on 5839 MHz | Other channels |
-| Binding from the menu, with a VTX that knew the board already | Binding a new VTX with its button is untested on this board |
+| Binding, with the VTX's bind button; can be started from the menu | Tested with one VTX only |
 | About 100 pictures/s decoded in hardware, 1280x720 | More than about 2 minutes at full rate: without a fan it gets hot and slows down |
 | Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |
 | About 60 to 110 ms from the radio burst to the display output | The display's own delay is not measured |

@@ -13,5 +13,6 @@ image/make.sh radxa-a733_trixie_cli_r9.output_512.img.xz FILES.tar OUT.img
 ## What the image does differently
 - The receiver starts by itself. Without a bound VTX it shows the menu and sends nothing. **With a bound VTX it calls it every time the board gets power.** If you gave the board the ID of your real goggles, keep those off.
 - No Wi-Fi and no Bluetooth: the chip is the receiver's radio. The board is reached over its USB-C power port: it is `10.55.0.1`, user `radxa`, password `radxa` as in the original image. Change it with `passwd`.
-- Every board makes new SSH keys and its own goggles ID at the first start.
+- SSH stays on. (The original switches it off at the first start when a display is connected.) The second account `rock` is not made.
+- Every board makes its own goggles ID and, as with the original, its own SSH keys at the first start.
 - No text console on the display. `systemctl disable --now avatar-vrx` stops the receiver.

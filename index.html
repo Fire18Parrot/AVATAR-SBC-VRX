@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AVATAR-OPENVRX: an Avatar receiver from a Radxa board</title>
+<meta name="description" content="Free, open software that turns a Radxa Cubie A7Z into a stand-alone receiver for Walksnail Avatar video, using the Wi-Fi chip on the board.">
+<meta property="og:title" content="AVATAR-OPENVRX"><meta property="og:description" content="A Radxa Cubie A7Z as a stand-alone Avatar receiver. Free and open.">
+<meta property="og:image" content="https://fire18parrot.github.io/AVATAR-OPENVRX/img/social.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/exo2-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="name" href="#start"><img src="icon.svg" alt="" width="34" height="34">AVATAR-OPENVRX</a>
+  <nav aria-label="Page">
+    <a href="#menu">Menu</a>
+    <a href="#how">How it works</a>
+    <a href="#build">Build one</a>
+    <a href="#state">What works</a>
+    <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX">Source code</a>
+  </nav>
+</header>
+<main>
+<section class="hero" id="start">
+  <div>
+    <h1>A small board becomes an Avatar receiver</h1>
+    <p>The Radxa Cubie A7Z receives Walksnail Avatar video with the Wi-Fi chip it already has. No adapter, phone or PC. The picture comes out of USB-C, ready for goggles with a video input.</p>
+    <p class="get"><a class="button" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX">Get the source code</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/tree/main/case">Get the case files</a></p>
+    <p class="note">Free. It runs on our desk, not in the air yet, and you have to build it yourself: there is no SD card image.</p>
+  </div>
+  <img src="img/case-hero.webp" alt="Drawing of the receiver’s case: a dark box with a round fan grille and an antenna socket, hanging from a light holder" width="1200" height="1230">
+</section>
+
+<section class="menu" id="menu">
+  <div class="screen"><img id="shot" src="img/ui-status.webp" width="1280" height="720" alt="Status page of the menu"></div>
+  <div class="pad">
+    <h2>Look around the menu</h2>
+    <p id="say" aria-live="polite">Status: picture rate, bitrate, VTX voltage and temperatures at a glance.</p>
+    <div class="keys" role="group" aria-label="Menu pages"></div>
+    <p class="note">These are the real screens, drawn by the receiver’s program. The landscape is painted and the values are examples.</p>
+  </div>
+</section>
+
+<section id="how">
+  <h2>From the antenna to the display</h2>
+  <ol class="chain">
+    <li><h3>Call</h3><p>The VTX sends only while it hears goggles. A Wi-Fi packet, calculated so that its waveform holds the goggles’ beacon, goes out every 7.163 ms.</p></li>
+    <li><h3>Record</h3><p>Our own program inside the Wi-Fi chip turns its factory test recorder into a radio: 20 million samples a second, in step with the VTX.</p></li>
+    <li><h3>Decode</h3><p>All eight processor cores turn the samples into H.265 video and repair what got lost: up to 558 radio blocks a second.</p></li>
+    <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 60 ms after the radio burst, at best, the picture leaves for the display.</p></li>
+  </ol>
+  <p>The whole story, with registers, timing and everything that crashed, is in the <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/docs/RESEARCH.md">research notes</a>.</p>
+</section>
+
+<section class="heat" aria-labelledby="heath">
+  <div>
+    <h2 id="heath">It needs a fan</h2>
+    <p>With only a small heat sink the board slows down within two minutes and loses radio blocks. That is why the case has room for a 35 mm fan. We’re also making the decoder lighter.</p>
+  </div>
+  <dl>
+    <div style="--w:96%"><dt>At the start, 56 to 65 °C</dt><dd>about 537 of 558 blocks a second</dd></div>
+    <div style="--w:72%"><dt>After 100 seconds, 74 °C</dt><dd>402</dd></div>
+    <div style="--w:58%"><dt>After 3 minutes, 77 °C</dt><dd>323</dd></div>
+  </dl>
+</section>
+
+<section class="build" id="build">
+  <div class="parts">
+    <div>
+      <h2>Build one</h2>
+      <ul>
+        <li>Radxa Cubie A7Z with its FCU760K Wi-Fi module, and an antenna</li>
+        <li>microSD card with Radxa’s Debian</li>
+        <li>25 mm heat sink and a 35 mm, 5 V fan</li>
+        <li>Up to seven push buttons</li>
+        <li>The printed case, made to hang on the front of the Skyzone SKY04O Pro</li>
+      </ul>
+      <p class="get"><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/docs/BUILD.md">Read the build guide</a></p>
+      <p class="note">Print the small test piece first. Nobody has printed the case yet, and the goggles’ sizes come from photos.</p>
+    </div>
+    <img src="img/case-open.webp" alt="Drawing of the opened case: lid, fan, and the board with its heat sink inside the box" width="1200" height="800" loading="lazy">
+  </div>
+  <h3>Where the buttons go</h3>
+  <p>Each button connects its pin to ground. No resistors needed. Up 29, Down 31, Left 35, Right 40, Press 36, Back 38, Record 12. Ground is on 30, 34 and 39.</p>
+  <div class="scroll" tabindex="0" role="group" aria-label="Pin drawing, scrolls sideways on small screens"><img src="img/pinout.svg" alt="Pins: Up 29, Down 31, Left 35, Right 40, Press 36, Back 38, Record 12, ground 30, 34 or 39. Never 1, 2, 4 or 17." width="1000" height="300" loading="lazy"></div>
+</section>
+
+<section class="state" id="state">
+  <div><h2>Works on the desk</h2>
+    <ul><li>Reception on 5839 MHz</li><li>About 100 pictures a second at 720p, decoded in hardware</li><li>1080p output at 60 Hz over USB-C</li><li>Menu, overlay, recording and playback</li><li>Automatic gain</li></ul></div>
+  <div><h2>Still open</h2>
+    <ul><li>Other channels, and binding on the board</li><li>Long runs, and recovering from a crash by itself</li><li>The HDMI connector, real buttons, and OSD from a flight controller</li><li>Range in flight and output power</li><li>A ready SD card image</li></ul></div>
+</section>
+
+<section class="warn" aria-labelledby="warnh">
+  <h2 id="warnh">This software transmits</h2>
+  <p>It imitates goggles around 5.8 GHz and doesn’t check whether the channel is free. Check what is allowed where you live. Use it only with your own VTX, always with its antenna on and a fan running, and with your goggles off. Don’t rely on it for flying.</p>
+</section>
+
+<section class="thanks">
+  <h2>Thank you, MH1412</h2>
+  <p>The video decoder builds on <a href="https://github.com/mh1412/Artosyn-Reverse-Engineering">MH1412’s Artosyn reverse engineering</a>, published here with their permission.</p>
+  <p>No Radxa? <a href="https://fire18parrot.github.io/AVATAR-OPENRF/">AVATAR-OPENRF</a> does the same on an Android phone or a Linux PC with an RTL8812EU adapter.</p>
+</section>
+</main>
+<footer><p>GPL-2.0, <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/THIRD_PARTY_NOTICES.md">third-party parts</a>. Written with Claude.</p><p>Not connected with Caddx, Walksnail, Artosyn, Radxa or Skyzone.</p></footer>
+<script>
+{
+  const pages = [['status','Status','picture rate, bitrate, VTX voltage and temperatures at a glance.'],['album','Album','your recordings, played back on the board.'],['trans','Transmission','channel, signal quality and gain.'],['settings','Settings','buttons, camera, display and debugging.'],['display','Display','brightness, scaling, picture shape and OSD font.'],['debug','Debug','link test, test pictures, and losing blocks on purpose.'],['quick','Quick bar','recording, grid, marker and brightness without opening the menu.'],['bar','Settings bar','the picture stays visible while you change things.'],['hud2','Overlay','four levels of detail. This is the second.'],['hud4','Full overlay','everything the receiver knows, with one-minute curves.'],['osd','OSD','Betaflight characters over the video, here as a test picture.']];
+  const box = document.querySelector('.keys'), shot = document.getElementById('shot'), say = document.getElementById('say');
+  for (const [id, name, text] of pages) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.setAttribute('aria-pressed', id === 'status');
+    b.onclick = () => { shot.src = `img/ui-${id}.webp`; shot.alt = `${name}, as the receiver draws it`; say.textContent = `${name}: ${text}`; for (const o of box.children) o.setAttribute('aria-pressed', o === b); };
+    b.onpointerenter = () => { new Image().src = `img/ui-${id}.webp`; }; box.append(b);
+  }
+}
+</script>
+</body>
+</html>

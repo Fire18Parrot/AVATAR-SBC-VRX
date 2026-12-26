@@ -8,7 +8,7 @@ image/make.sh radxa-a733_trixie_cli_r9.output_512.img.xz FILES.tar OUT.img
 - The original: [Radxa's release r9](https://github.com/radxa-build/radxa-a733/releases/tag/rsdk-r9)
 - `FILES.tar`: the receiver's files, made with `collect.sh` on a board where it runs. `make.sh` refuses the file if IDs, keys or recordings are in it.
 
-**The finished image has not been started on a board yet.** The same files and services run on ours, started automatically.
+**The finished image has not been started from a card yet.** Tested: the boot loader is identical to the original; the image's system went through its first start isolated on our board (accounts, SSH, services), without access to radio and display. The same receiver files and services run on ours, started automatically.
 
 ## What the image does differently
 - The receiver starts by itself. Without a bound VTX it shows the menu and sends nothing. **With a bound VTX it calls it every time the board gets power.** If you gave the board the ID of your real goggles, keep those off.

@@ -80,5 +80,10 @@ With a small heat sink and no fan, at a 1.2 GHz limit [M]:
 
 The kernel slows the processor down from 60 °C on. Moving that point to 80 °C gained about a minute, with the chip at 91 to 94 °C: not worth it. The answer is a fan and a lighter decoder.
 
-## 9. Open
-Endurance, recovery after a hang, other channels and binding, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.
+## 9. Binding on the board
+The link packets and the binding packets are calculated on the board: one takes 2 ms on a fast core and 6.7 ms on a slow one, and one is needed every 7.16 ms, so that thread stays on the fast cores.
+
+A VTX that already knows the ID does not restart in the middle of the sequence. When the board went back to searching without a pause, it could not read a single block for 21 s, although strong signals kept arriving. With 3 s of silence first, the VTX answers at once. Our guess at the reason: the VTX holds on to the old link as long as it hears any call. With that pause the sequence ended after 16.5 s, and the normal picture was back about 5 s later. Reading the answer took under two seconds each time.
+
+## 10. Open
+Endurance, recovery after a hang, other channels, binding a new VTX with its button, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.

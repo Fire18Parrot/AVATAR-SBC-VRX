@@ -20,4 +20,6 @@ typedef struct {
   volatile int32_t want_rec;                                   // 1: record
   volatile int32_t want_play; char play_name[64];              // counts up: play this file; empty name: stop
   volatile int32_t rec, rec_s, rec_bad, play, play_s, play_len; // state: running, seconds, disk full or no picture
+  // binding: the menu counts want_bind up (start, or stop while it runs); rx reports. bind: 0 nothing yet, 1 running, 2 done, 3 failed; bind_step: a..e (avatar/bindflow.h)
+  volatile int32_t want_bind, bind, bind_step; volatile uint32_t vtx_id; char bind_note[24];
 } Shared;

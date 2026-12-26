@@ -6,7 +6,7 @@ For people who are comfortable with a Linux board that sometimes crashes. These 
 - Radxa Cubie A7Z (ours has 1 GB) with the FCU760K Wi-Fi module and an antenna on it, a heat sink and, really, a fan
 - Radxa's Debian 13 image; ours was r9, with kernel 6.6.98-8-aw2511 and its headers (`linux-headers-radxa-a733`)
 - a Linux PC with the Android NDK 28.2.13676358 (compiler for the receiver), `g++` and, only to change the chip program, `arm-none-eabi-gcc`
-- your own Avatar VTX, and the IDs of your goggles and VTX (8 hex digits each; the Android app of [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) shows them)
+- your own Avatar VTX
 
 The addresses in the chip belong to one firmware version. Compare first, or the chip will crash:
 ```
@@ -16,7 +16,6 @@ sha256sum /usr/lib/firmware/aic8800_fw/USB/aic8800D80/fmacfw_8800d80_u02.bin   #
 ## 1. On the PC
 ```
 NDK=/path/to/android-ndk rx/build.sh
-rx/make_beacons.sh GOGGLES_ID VTX_ID link.pkt      # keep link.pkt to yourself: it contains your IDs
 ```
 
 ## 2. Copy to the board
@@ -24,7 +23,7 @@ Everything runs as root from `/root`.
 
 | From | To |
 |---|---|
-| `board/*`, `chip/chip.py`, `chip/chip4.bin`, `driver/*`, `rx/rx`, `rx/tables.bin`, `link.pkt` | `/root/` |
+| `board/*`, `chip/chip.py`, `chip/chip4.bin`, `driver/*`, `rx/rx`, `rx/tables.bin` | `/root/` |
 | `view/`, with `shared.h` one level above it | `/root/hw/`, `/root/shared.h` |
 | `view/fonts`, `view/osd` | `/root/vrx/fonts`, `/root/vrx/osd` |
 
@@ -52,6 +51,15 @@ Goggles off. VTX on, with antenna and fan. Display on the USB-C port that carrie
 /root/vrx.sh          # logs: /dev/shm/step.log, rx.log, view.log
 ```
 Without buttons, the menu can be operated with `echo -n KEY > /dev/shm/avkeys`: `u d l r` directions, `o` press, `b` back, `R` record.
+
+## 6. Bind the VTX
+Menu, Transmission, "Bind an air unit". When the menu asks for it, press the bind button on the VTX.
+
+![Binding](img/ui-bind.webp)
+
+The board makes up its own goggles ID at the first start and keeps it, together with the VTX's, in `/root/vrx/link`. Keep that file to yourself. To take over the place of goggles that are bound already, write both IDs into it instead, 8 hex digits each: `GOGGLES VTX`. The Android app of [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) shows them. Then keep those goggles off while the board runs.
+
+**Tested so far:** the whole sequence on the air, but only with a VTX that already knew this ID. Binding a new VTX with its button follows the sequence that works in AVATAR-OPENRF and has not been tried on this board yet. Expect to have to bind your goggles again afterwards.
 
 ## When it goes wrong
 - **The board disappears:** pull its plug for a few seconds.

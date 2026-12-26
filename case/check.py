@@ -4,11 +4,11 @@ import case as c
 def vol(a, b):
     try: return a.intersect(b).val().Volume()
     except Exception: return 0.
-P = {"base": c.base, "lid": c.lid}; T = {"fan": c.box(c.FX-17.5, c.FX+17.5, c.FY-17.5, c.FY+17.5, c.g.fan_bottom, c.ZT-.05), "heat sink 25x25": c.box(15.7, 40.7, 5.9, 30.9, 1.4, 1.4+c.g.heatsink),
+P = {"base": c.base, "lid": c.lid}; T = {"fan": c.box(c.FX-c.g.fan/2, c.FX+c.g.fan/2, c.FY-c.g.fan/2, c.FY+c.g.fan/2, c.ZT-.05-c.g.fan_h, c.ZT-.05), "heat sink": c.box(c.CX-c.g.sink/2, c.CX+c.g.sink/2, c.CY-c.g.sink/2, c.CY+c.g.sink/2, 1.4, 1.4+c.g.heatsink),
  "HDMI plug": c.box(6.6, 18.4, 31.2, 60, -2.2, 5.6), "USB-C plug 1": c.box(35.3, 47.7, 31.2, 60, -1.9, 5.1), "USB-C plug 2": c.box(47.9, 60.3, 31.2, 60, -1.9, 5.1), "microSD V2": c.box(53, 68, 9.9, 20.9, -2.3, -1.5), "microSD V1.1": c.box(52, 68, 9.3, 20.6, -2.6, -1.5),
  "jumper plugs 29-40": c.box(41.5, 57.8, .7, 6, 2.5, 16.5), "SMA inside": c.box(c.SX-4.5, c.SX+4.5, -5, -1, c.SZ-4.5, c.SZ+4.5).union(c.box(c.SX-3, c.SX+3, -5, 5, c.SZ-3, c.SZ+3)), "SMA nut": c.box(c.SX-5.5, c.SX+5.5, -10, -7.01, c.SZ-5.5, c.SZ+5.5)}
 for a in (-1, 1):
-    for b in (-1, 1): T['fan nut %d %d' % (a, b)] = c.cyl(c.FX+a*14.5, c.FY+b*14.5, c.g.fan_bottom-2.7, c.g.fan_bottom, 5.6)
+    for b in (-1, 1): T['fan nut %d %d' % (a, b)] = c.cyl(c.FX+a*c.g.fan_holes/2, c.FY+b*c.g.fan_holes/2, c.ZT-c.g.fan_h-2.1, c.ZT-c.g.fan_h, 5.6)
 bad = 0
 for n, t in T.items():
     for m, p in P.items():
@@ -23,7 +23,7 @@ for ver in VER:
     for x0, x1, y0, y1, z0, z1 in B:
         if (x1-x0)*(y1-y0)*(z1-z0) < .15: continue
         b = c.box(x0, x1, y0, y1, z0, z1)
-        for m, p in list(P.items()) + [("heat sink", T["heat sink 25x25"]), ("fan", T["fan"]), ("SMA", T["SMA inside"])]:
+        for m, p in list(P.items()) + [("heat sink", T["heat sink"]), ("fan", T["fan"]), ("SMA", T["SMA inside"])]:
             v = vol(p, b)
             if v > .02: print("HIT board %s part x %.1f..%.1f y %.1f..%.1f z %.1f..%.1f / %s %.2f" % (ver, x0, x1, y0, y1, z0, z1, m, v)); n += 1
     print(ver, "hits", n, "lowest part %.2f, floor %.2f" % (low, c.ZB)); bad += n

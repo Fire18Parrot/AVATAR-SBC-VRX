@@ -34,13 +34,13 @@ Then teach it once, on the board: `/root/hw/joystick learn` asks for each direct
 The pin, the timing and the menu keys were tested on the board with the chip's internal resistors. **No real joystick has been connected yet.** If "learn" says that two directions look the same, `joystick show` prints the times.
 
 ## Fan
-35 x 35 x 10 mm, 5 V. The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
+25 x 25 x 7 mm, 5 V, screw holes 20 mm apart (the usual spacing for this size; measure yours). The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
 
 ## Case
 ![Closed](img/case-hero.webp)
 ![From below](img/case-ports.webp)
 
-76 x 40.5 x 29 mm plus the hinge. It hangs on the front of the goggles; the holder clips over their fan cover. Room for the pin header, a 25 x 25 mm heat sink, a 35 mm fan, an SMA socket, and openings for the microSD card and the connectors.
+76 x 40.5 x 25.5 mm plus the hinge. It hangs on the front of the goggles; the holder clips over their fan cover. Room for the pin header, a 15 x 15 x 5 mm heat sink, a 25 mm fan right above it, an SMA socket, and openings for the microSD card and the connectors.
 
 **Not printed yet.** The model has been checked for collisions with Radxa's 3D models of board V1.10 and V2.00. These sizes are estimates from photos: the SKY04O Pro's fan cover (31 x 34 x 11 mm), its distance to the front edge (12 mm) and the hinge. Print `holder_gauge.stl` first, it takes about 5 minutes and shows whether the holder fits.
 
@@ -51,13 +51,13 @@ The pin, the timing and the menu keys were tested on the board with the chip's i
 | `lid.stl` | 45 min | |
 | `base.stl` | 2 h 30 | |
 
-PETG or ASA. Screws: board 4x M2.5x5, fan 4x M2.5x14 with nuts, lid 2x M3x10, hinge M3x20 with nut.
+PETG or ASA. Screws: board 4x M2.5x5, fan 4x M2.5x10 with nuts, lid 2x M3x10, hinge M3x20 with nut.
 
 Assembly: SMA lead, board, fan onto the lid, hook the lid in at the microSD end, two screws, hinge.
 
 Other sizes: `pip install cadquery`, then in `case/`:
 ```
 mkdir -p out ref
-python case.py '{"cover_w":31,"cover_d":34,"cover_h":11,"front":12,"heatsink":6,"fan_h":10,"fan_holes":29}'
+python case.py '{"cover_w":31,"cover_d":34,"cover_h":11,"front":12,"heatsink":5,"sink":15,"fan":25,"fan_h":7,"fan_holes":20}'
 ```
 `check.py` tests for collisions. It needs Radxa's 3D files, which are not ours to share: convert them with `python board.py FILE.step v1` first.

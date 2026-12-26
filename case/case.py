@@ -1,15 +1,16 @@
 # Case for the Radxa Cubie A7Z as goggles module. mm. The construction frame is MIRRORED (left-handed); everything is mirrored back in the export (real()). Origin: board corner next to pin 1 / antenna end; x along the 65 mm side, y from the header to the connectors, z = 0 on top of the board.
 import cadquery as cq, json, sys
 P = dict(
- heatsink=6.0,   # height of the heat sink above the chip: GUESS, MEASURE; the box is this + about 23 thick
- fan=35.0, fan_h=10.0, fan_holes=29.0,   # fan: size, thickness, hole spacing      MEASURE
+ heatsink=5.0, sink=15.0,   # heat sink: height above the chip, side (measured)
+ fan=25.0, fan_h=7.0, fan_holes=20.0,   # fan: size, thickness (measured), hole spacing (usual for this size)
  cover_w=31.0, cover_d=34.0, cover_h=11.0,   # the goggles' fan cover: left-right, front-back, height: ESTIMATE from photos, MEASURE
  front=12.0,      # goggles' front edge to the cover's front face                    ESTIMATE, MEASURE
  play=0.25, finger=3.0, gap=3.3, hinge_r=4.5,   # hinge like the Avatar VRX / HDZero VRX (two fingers, M3 x 20); from photos
  wall=2.0, floor=1.6, lid=2.2, below=3.6, pcb=1.2)
 P.update(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}); g = type('G', (), P)
 X0, X1, Y0, Y1 = -6.0, 66.0, -5.0, 31.5                      # inside
-FX, FY = 23.6, 13.2      # middle of the fan: beside the button plugs on pins 29-40 (x from 41.5), still over the heat sink
+CX, CY = 28.2, 18.4      # middle of the chip and heat sink
+FX, FY = (CX, CY) if g.fan <= 26 else (23.6, 13.2)      # middle of the fan: over the heat sink; a 35 mm one must keep clear of the button plugs on pins 29-40 (x from 41.5)
 g.fan_bottom = max(8.8, 1.4 + g.heatsink + 2.8); ZT = max(g.fan_bottom + g.fan_h + 0.3, 16.9); ZB = -g.pcb - g.below; Z0 = ZB - g.floor
 def box(x0, x1, y0, y1, z0, z1): return cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
 def cyl(x, y, z0, z1, d): return cq.Workplane("XY").circle(d / 2).extrude(z1 - z0).translate((x, y, z0))
@@ -37,7 +38,7 @@ for i in (0, 1): y = 2.0 + i * 21; base = base.cut(box(X1 - .1, X1 + 1.2, y, y +
 lid = box(X0 - g.wall, X1 + g.wall, Y0 - g.wall, Y1 + g.wall, ZT, ZT + g.lid).edges("|Z").fillet(3.5).faces(">Z").edges().chamfer(1.0)
 lid = lid.union(box(50, X1 - 2.2, Y0 + .25, Y0 + 1.75, ZT - 2.5, ZT + .1)).union(box(50, X1 - 2.2, Y1 - 1.75, Y1 - .25, ZT - 2.5, ZT + .1))
 for i in (0, 1): y = 2.2 + i * 21; lid = lid.union(box(X1 - 2.0, X1 - .25, y, y + 5, ZT - 5.2, ZT + .1)).union(cq.Workplane("XZ").polyline([(X1 - .3, ZT - 3.5), (X1 + .9, ZT - 3.5), (X1 - .3, ZT - 5.2)]).close().extrude(-5).translate((0, y, 0)))
-ring = cq.Workplane("XY").circle(16.2).circle(12.6).extrude(9).union(cq.Workplane("XY").circle(10.6).circle(7.0).extrude(9)).translate((FX, FY, ZT - 2)); spokes = box(FX - 16.3, FX + 16.3, FY - .9, FY + .9, ZT - 2, ZT + 7); rib = spokes
+ro = g.fan / 2 - 1.3; ring = cq.Workplane("XY").circle(ro).circle(ro * .78).extrude(9).union(cq.Workplane("XY").circle(ro * .65).circle(ro * .43).extrude(9)).translate((FX, FY, ZT - 2)); spokes = box(FX - ro - .1, FX + ro + .1, FY - .9, FY + .9, ZT - 2, ZT + 7); rib = spokes
 for a in (60, 120): rib = rib.union(spokes.rotate((FX, FY, 0), (FX, FY, 1), a))
 lid = lid.cut(ring.cut(rib))
 for a in (-1, 1):

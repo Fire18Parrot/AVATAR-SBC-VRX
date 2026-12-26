@@ -49,19 +49,29 @@ The VTX sends only while it hears goggles. As in [AVATAR-OPENRF](https://github.
 | | one A76 core | one A55 core |
 |---|---|---|
 | decoder of the phone app, both receive paths | 30.8 ms | 94 ms |
-| now, at full clock | 3.9 ms | 12.9 ms |
+| first version for this board, at full clock | 3.9 ms | 12.9 ms |
+| the same at 1.2 GHz | 6.0 ms | 18.7 ms |
+| now, at 1.2 GHz | 2.6 ms | 8.8 ms |
 
-What helped: no NaN checks in complex products (`-ffast-math`), one receive path, a shorter resampling filter, folding the prefix search, remembering the row, and a simple equaliser first with the thorough one only after a failure. At a fixed 1.2 GHz an A55 needs 31 ms per block with one thread per core: 51 % of it is the equaliser, 19 % the resampler, 13 % the FFT, 8 % error correction.
+What helped: no NaN checks in complex products (`-ffast-math`), one receive path, a shorter resampling filter, folding the prefix search, remembering the row, and a simple equaliser first with the thorough one only after a failure. 
+
+The second round, on a recording of 60 bursts, with identical output data [M]:
+- **Aim the window.** The burst hardly moves, so the last good block tells where the next one's 12 symbols are. Before, the window started about four symbols early and mostly missed the last one. Now 225 of 240 blocks have all 12 (before: 28), and error correction needs 1.1 rounds instead of 1.9.
+- **Resample with 8-bit dot products** (`sdot`), the frequency shift inside the taps, four groups at once: 5.8 to 1.6 ms on an A55. The rounding error is at -35 dB.
+- Radix-4 FFT with real and imaginary parts apart, one table for the carrier error; an equaliser on the full carrier grid; a closed formula for QPSK soft bits.
+- With noise added until most blocks fail, the new version reads as many blocks as the old one or slightly more (199 against 197, 152 against 149, 78 against 76 of 240).
 
 - The crystal sits elsewhere after each power-up (20.8 kHz, then 47.5 kHz), so the search for the carrier must be wide until the first good block. A lock on the wrong step looks healthy (sync, good error values) and yields nothing. [M]
 
 ## 6. Picture
 - [M] Hardware H.265 through Allwinner's `libvdecoder`: 2 ms per picture, 13 of 13 compared pictures identical to FFmpeg's.
 - [M] **Library fault:** `libfbm` reserves 64 bytes for picture metadata, `libawh265` clears `0x6118` bytes there. That gives random wrong slices and crashes. `view/view.c` defines `cdc_malloc` itself and enlarges exactly that request; it must be linked with `-rdynamic`.
-- [M] **A cut slice hangs the video engine** for every later program too, and so does a missing reference. So only complete slices go in, and decoding starts only at a key picture. If it hangs: `rmmod sunxi_ve; modprobe sunxi-ve`.
+- [M] **A cut slice hangs the video engine** for every later program too, and so does a missing reference. So only complete slices go in, decoding starts only at a key picture, and a key picture with lost rows is left out together with what follows, up to the next one (about 0.2 s). If it hangs: `rmmod sunxi_ve; modprobe sunxi-ve`.
+- [M] **A cut parameter set hangs it as well.** Our repair stage took every block under 6720 bytes for the last one of a picture, but with QPSK a full block has 2240. Parameter sets that crossed a block boundary were cut in two, and the next key picture crashed the engine about once a minute. Now: none in 4 minutes, 22,998 of 23,000 pictures decoded, 0 damaged.
+- If it hangs all the same, `view` ends after 1.2 s, `rx` reloads the driver and starts it again.
 - [M] The engine's driver does not give memory back when a program is killed with `kill -9` (17 MB each time).
 - [M] This VTX sends a key picture (NAL type 19) about every 17 pictures.
-- [M] From the radio burst to the end of the plane change: about 60 ms at best, 70 to 107 in later runs; the display's own delay is not included.
+- [M] From the radio burst to the end of the plane change: 51 to 57 ms with the present decoder (60 to 107 before); the display's own delay is not included.
 
 ## 7. What brings the board down
 - A chip program that sends samples nobody reads floods the vendor's driver, and the board hangs. Open `/dev/aicraw` first. `chip4.c` goes quiet 1 s after the last beacon from the host.
@@ -72,13 +82,21 @@ What helped: no NaN checks in complex products (`-ffast-math`), one receive path
 ## 8. Heat
 With a small heat sink and no fan, at a 1.2 GHz limit [M]:
 
+| present decoder, after | blocks per second (of 558) | processor load | temperature |
+|---|---|---|---|
+| 10 s | 552 | 56 % | 50 °C |
+| 2 min | 547 | 55 % | 60 °C |
+| 4 min | 550 | 56 % | 63-65 °C |
+
+It was still warming very slowly at the end; longer runs are not measured. The first decoder, for comparison:
+
 | after | blocks per second (of 558) | temperature |
 |---|---|---|
 | the start | 525-548 | 56-65 °C |
 | 100 s | 402 | 74 °C |
 | 3 min | 323 | 77 °C |
 
-The kernel slows the processor down from 60 °C on. Moving that point to 80 °C gained about a minute, with the chip at 91 to 94 °C: not worth it. The answer is a fan and a lighter decoder.
+The kernel slows the processor down from 60 °C on. Moving that point to 80 °C gained about a minute, with the chip at 91 to 94 °C: not worth it. The answer was the lighter decoder. In a closed case it will still need the fan.
 
 ## 9. Binding on the board
 The link packets and the binding packets are calculated on the board: one takes 2 ms on a fast core and 6.7 ms on a slow one, and one is needed every 7.16 ms, so that thread stays on the fast cores.

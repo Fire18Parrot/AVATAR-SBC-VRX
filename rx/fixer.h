@@ -40,7 +40,7 @@ class StreamFixer {
 public:
   static constexpr int W = 20, H = 12;                                        // CTUs
   std::function<void(const Bytes &)> out;                                     // one access unit at a time
-  uint64_t pics = 0, lost_pics = 0, rows = 0, got_rows = 0, resync = 0, odd = 0, heads = 0, head_ctus = 0, keys = 0, key_rows_lost = 0, held = 0;
+  uint64_t pics = 0, lost_pics = 0, rows = 0, got_rows = 0, resync = 0, odd = 0, heads = 0, head_ctus = 0, keys = 0, key_rows_lost = 0, held = 0, keys_bad = 0;
   // For a slice whose end was lost: the number of leading CTUs that are certain. Unset: cut slices are dropped.
   std::function<int(const Bytes &before, const Bytes &lead, const Bytes &head, int row)> probe;
   explicit StreamFixer(std::string cache = "") : cache_(std::move(cache)) {
@@ -51,15 +51,15 @@ public:
       body_[k0][r] = w.b; }
   }
   bool ready() const { return !ps_.empty(); }
-  void push(uint32_t arm5, int seq, const Bytes &d) {
+  void push(uint32_t arm5, int seq, const Bytes &d, bool full = false) {   // full: the record is filled to the brim, so what it ends with probably goes on in the next one
     if (!(seq == ((last_ + 1) & 255) && uint32_t(arm5 - arm_) < 40000)) cut();   // a gap: only the start of the unfinished NAL is there
     last_ = seq; arm_ = arm5; buf_.insert(buf_.end(), d.begin(), d.end());
     size_t a = find(0); if (a == npos) { if (buf_.size() > 1 << 20) buf_.clear(); return; }
     for (size_t b; (b = find(a + 3)) != npos; a = b) nal(&buf_[a + 3], b - a - 3);
     // The suffix SEI (type 40) follows the last slice of every picture; a slice is only taken when the next start code is there (a cut slice makes the
-    // board's video engine read past its data and hang). A short record that ends with a complete non-slice unit is finished at once.
+    // board's video engine read past its data and hang). A record that is not full and ends with that SEI finishes the picture at once. Only that one: parameter sets may go on in the next record, and a cut one spoils the next key picture and crashes the engine.
     const int lt = buf_.size() - a >= 6 ? buf_[a + 3] >> 1 : 1;
-    if (d.size() < 6720 && lt > 31) { nal(&buf_[a + 3], buf_.size() - a - 3); buf_.clear(); }
+    if (!full && lt == 40) { nal(&buf_[a + 3], buf_.size() - a - 3); buf_.clear(); }
     else buf_.erase(buf_.begin(), buf_.begin() + long(a));
   }
   void flush() { finish(); }
@@ -67,7 +67,7 @@ public:
 private:
   static constexpr size_t npos = size_t(-1);
   struct Hdr { bool first; int addr, type, poc, rps; bool idr = false; };
-  bool idr_ = false, need_key_ = true; int held_ = 0;   // the board's video engine hangs on a picture whose reference is missing: start (again) with a key picture; without any for 200 pictures send everything
+  bool idr_ = false, need_key_ = true, had_key_ = false; int held_ = 0;   // the board's video engine hangs on a picture whose reference is missing: start (again) with a key picture; a VTX that never sent one in 200 pictures gets everything through
   std::string cache_; Bytes ps_, body_[W][2], buf_, vps_, sps_; int last_ = -9; uint32_t arm_ = 0; int cur_ = -1; bool open_ = false; int rps_ = 0; Bytes row_[H], head_[H]; bool sent_ps_ = false;
   size_t find(size_t i) const { for (; i + 3 <= buf_.size(); i++) if (!buf_[i] && !buf_[i + 1] && buf_[i + 2] == 1) return i; return npos; }
   static bool parse(const uint8_t *p, size_t n, Hdr &h) {
@@ -120,7 +120,9 @@ private:
     if (ready()) { Bytes au; if (!sent_ps_ || idr_ || pics % 60 == 0) { au = ps_; sent_ps_ = true; }
       // An all-intra picture (reference set 1) must not get P rows that need a reference: its lost rows then come out wrong for one picture.
       for (int r = 0; r < H; r++) { rows++; if (!row_[r].empty()) { got_rows++; add(au, row_[r]); } else if (idr_) key_rows_lost++; else if (int k = head_[r].empty() ? 0 : good(r)) { heads++; head_ctus += uint64_t(k); add(au, head_[r]); if (k < W) add(au, skip(r, k)); } else add(au, skip(r)); }
-      pics++; if (idr_) need_key_ = false; if (!need_key_ || ++held_ > 200) out(au); else held++; }
+      // A key picture with lost rows spoils every picture up to the next one and can crash the video engine (it read a wild address after one): leave all of them out, the last good picture stays on the screen.
+      pics++; if (idr_) { bool whole = true; for (const auto &r : row_) whole &= !r.empty(); need_key_ = !whole; if (whole) { held_ = 0; had_key_ = true; } else keys_bad++; }
+      if (!need_key_ || (!had_key_ && ++held_ > 200)) out(au); else held++; }
     for (auto &r : row_) r.clear();
     for (auto &r : head_) r.clear();
   }

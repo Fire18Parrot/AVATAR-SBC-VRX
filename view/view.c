@@ -57,6 +57,8 @@ static void *painter(void *x) { VideoPicture *cur = NULL, *old = NULL; int on = 
   const char *f = getenv("DUMP"); if (f && cur) { FILE *o = fopen(f, "wb"); if (o) { CdcMemFlushCache(mem, cur->pData0, cur->nLineStride * cur->nHeight * 3 / 2); fwrite(cur->pData0, 1, cur->nLineStride * cur->nHeight, o); fwrite(cur->pData1, 1, cur->nLineStride * cur->nHeight / 2, o); fclose(o); } }
   if (on) drmModeSetPlane(kfd, plane, crtc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); for (int i = 0; i < nfb; i++) drmModeRmFB(kfd, fbs[i].fb); if (old) ReturnPicture(D, old); if (cur) ReturnPicture(D, cur);
   return NULL; }
+// The video engine can hang on damaged video: every slice then takes 2 s and nothing helps but reloading its driver, with this program gone. rx does that when the pipe breaks.
+static volatile uint64_t busy; static void *dog(void *x) { for (;;) { usleep(100000); const uint64_t b = busy; if (b && us() - b > 1200000) { printf("view: THE VIDEO ENGINE HANGS, ending\n"); fflush(stdout); _exit(3); } } return NULL; }
 static volatile sig_atomic_t quit; static void term(int x) { quit = 1; }
 static int rd(void *b, size_t n) { char *p = b; while (n) { ssize_t k = quit ? 0 : read(0, p, n); if (k <= 0) return 0; p += k; n -= k; } return 1; }
 int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); const int rep = c > 1 ? atoi(v[1]) : 5; static unsigned char buf[2 << 20];
@@ -66,11 +68,11 @@ int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); const int rep = c 
   VConfig vc; memset(&vc, 0, sizeof vc); vc.eOutputPixelFormat = PIXEL_FORMAT_NV12; vc.bNoBFrames = 1; vc.bDispErrorFrame = 1; vc.nVbvBufferSize = 4 << 20; vc.memops = mem; vc.nDisplayHoldingFrameBufferNum = 4; vc.nDecodeSmoothFrameBufferNum = 1; vc.nAlignStride = 32;
   if (InitializeVideoDecoder(D, &si, &vc)) { puts("view: decoder does not start"); return 1; }
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = term; sigaction(SIGTERM, &sa, 0); sigaction(SIGINT, &sa, 0); // no SA_RESTART: read() returns
-  ui_map(); pthread_t t, ut; pthread_create(&ut, NULL, ui_thread, NULL); pthread_create(&t, NULL, painter, NULL); uint32_t h[2]; long in = 0, pics = 0, bad = 0, full = 0, ddel = 0, dec = 0, tin = 0, tpics = 0; uint64_t next = us() + rep * 1000000ull;
+  ui_map(); pthread_t t, ut, wd; pthread_create(&wd, NULL, dog, NULL); pthread_create(&ut, NULL, ui_thread, NULL); pthread_create(&t, NULL, painter, NULL); uint32_t h[2]; long in = 0, pics = 0, bad = 0, full = 0, ddel = 0, dec = 0, tin = 0, tpics = 0; uint64_t next = us() + rep * 1000000ull;
   while (rd(h, 8) && h[0] <= sizeof buf && rd(buf, h[0])) { char *b1, *b2; int n1, n2; const int len = h[0]; const uint64_t t0 = us(); in++; c_in++;
     if (RequestVideoStreamBuffer(D, len, &b1, &n1, &b2, &n2, 0) || n1 + n2 < len) full++;
     else { const int k = len < n1 ? len : n1; memcpy(b1, buf, k); if (len > k) memcpy(b2, buf + k, len - k); VideoStreamDataInfo di; memset(&di, 0, sizeof di); di.pData = b1; di.nLength = len; di.nPts = h[1]; di.bIsFirstPart = di.bIsLastPart = di.bValid = 1; SubmitVideoStreamData(D, &di, 0); }
-    for (int q = 0; q < 8; q++) { const int r = DecodeVideoStream(D, 0, 0, 0, 0); if (r == VDECODE_RESULT_RESOLUTION_CHANGE) ReopenVideoEngine(D, &vc, &si);
+    for (int q = 0; q < 8; q++) { busy = us(); const int r = DecodeVideoStream(D, 0, 0, 0, 0); busy = 0; if (r == VDECODE_RESULT_RESOLUTION_CHANGE) ReopenVideoEngine(D, &vc, &si);
       pthread_mutex_lock(&mu); VideoPicture *p; while ((p = RequestPicture(D, 0))) { pics++; c_pics++; bad += p->bFrameErrorFlag != 0; c_bad += p->bFrameErrorFlag != 0; ddel += (uint32_t)((uint32_t)us() - (uint32_t)p->nPts); if (newest) { ReturnPicture(D, newest); over++; c_over++; } newest = p; pthread_cond_signal(&cv); } pthread_mutex_unlock(&mu);
       if (r == VDECODE_RESULT_NO_BITSTREAM || r < 0) break; if (r == VDECODE_RESULT_NO_FRAME_BUFFER) usleep(1000); }
     { const long e = us() - t0; dec += e; c_dec += e; }

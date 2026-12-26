@@ -13,7 +13,10 @@
 #include <string>
 #include <vector>
 #include <time.h>
-#include "fft2048.h"
+#include "fft4.h"
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
 #include "simd8.h"
 namespace avrx {
 using cf = std::complex<float>;
@@ -111,18 +114,18 @@ public:
       for (int i = 0; i < L; i++) { const double s2 = (cr * cr + ci * ci) / std::max(e * e, 1e-30); if (s2 > best) { best = s2; t0 = i; bc = {cr, ci}; } const int o = i + CP < L ? i + CP : i + CP - L; cr += fr[o] - fr[i]; ci += fi[o] - fi[i]; e += fe[o] - fe[i]; } best = std::sqrt(best); }
     lap(1); R.cp = float(best); if (best < .35) return R;
     const double cfo = -std::arg(bc) * FS / (2 * M_PI * N), st = -2 * M_PI * cfo / FS;
-    for (int a = 0; a < NA; a++) { auto &v = x[a]; std::complex<double> ph = 1, d = std::polar(1.0, st); for (int i = 0; i < m; i++) { v[i] *= cf(ph); ph *= d; if ((i & 1023) == 0) ph /= std::abs(ph); } }
-    lap(2); Y.clear(); std::vector<int> sym;
-    for (int j = -1; j <= m / L; j++) {
+    // carrier error: one table for all symbols (each symbol is equalised by itself, a common phase does not matter)
+    alignas(64) float cr_[N], ci_[N]; { cf t[64]; for (int i = 0; i < 64; i++) t[i] = cf(std::polar(1.0, st * i)); for (int o = 0; o < N; o += 64) { const cf b = cf(std::polar(1.0, st * o)); for (int i = 0; i < 64; i++) { cr_[o + i] = b.real() * t[i].real() - b.imag() * t[i].imag(); ci_[o + i] = b.real() * t[i].imag() + b.imag() * t[i].real(); } } }
+    lap(2); ny = 0; std::vector<int> sym;
+    for (int j = -1; j <= m / L && ny < 20; j++) {
       const int a = t0 + j * L, b = a + L, s = std::max(std::min(a + CP - G, m - N), 0);
       if (s < a + G || s + N > b) continue;
-      sym.push_back(j); Y.emplace_back();
-      for (int q = 0; q < NA; q++) {
-        fft.run(&x[q][s], fo); const cf *o = fo;
-        const double r = -2 * M_PI * (s - a - CP) / N; std::complex<double> ph = 1, d = std::polar(1.0, r);
-        // bin f gets exp(j r f) with f = 0..N-1; r*N is a multiple of 2 pi, so signed f is the same
-        for (int f = 0; f < N; f++) { Y.back()[q][f] = o[f] * cf(ph); ph *= d; }
-      }
+      sym.push_back(j); Spec &y = Y[size_t(ny++)];
+      // a start d samples early is a phase ramp over the carriers = the input turned round by d
+      const int d = a + CP - s, k = N - d; const float *p = reinterpret_cast<const float *>(&x[0][s]); float *__restrict fr = fft.a, *__restrict fi = fft.b;
+      for (int i = 0; i < k; i++) { const float u = p[2 * (i + d)], v = p[2 * (i + d) + 1]; fr[i] = u * cr_[i + d] - v * ci_[i + d]; fi[i] = u * ci_[i + d] + v * cr_[i + d]; }
+      for (int i = 0; i < d; i++) { const float u = p[2 * i], v = p[2 * i + 1]; fr[k + i] = u * cr_[i] - v * ci_[i]; fi[k + i] = u * ci_[i] + v * cr_[i]; }
+      const auto o = fft.run(); constexpr size_t H = N / 2; std::memcpy(y.r, o.first + H, H * 4); std::memcpy(y.r + H, o.first, H * 4); std::memcpy(y.i, o.second + H, H * 4); std::memcpy(y.i + H, o.second, H * 4);
     }
     lap(3); const int ns = int(sym.size()); if (ns < 4) return R;
     again:;    // once more over all rows when the known one does not fit
@@ -139,13 +142,13 @@ public:
         float nu = 0, de = 0;
         for (int q = 0; q < NA; q++) {
           cf acc = 0; cf pv[2] = {0, 0};
-          for (int k = 0; k < NP; k++) { const cf v = Y[j][q][bin(K[pos[l_][r][k]] + b)] * sg[l_][r][k]; acc += v * std::conj(pv[k & 1]); pv[k & 1] = v; de += std::norm(v); }
+          for (int k = 0; k < NP; k++) { const cf v = spec(j, K[pos[l_][r][k]] + b) * sg[l_][r][k]; acc += v * std::conj(pv[k & 1]); pv[k & 1] = v; de += std::norm(v); }
           nu += std::abs(acc);
         }
         M[j][r] = nu / std::max(de, 1e-30f);
       }
       float pw = 0;   // band edges only: the VTX leaks carrier at its centre
-      for (int j = 0; j < ns; j++) for (int q = 0; q < NA; q++) for (int i = 0; i < NC; i = i == 39 ? NC - 40 : i + 1) pw +=   std::norm(Y[j][q][bin(K[i] + b)]);
+      for (int j = 0; j < ns; j++) for (int q = 0; q < NA; q++) for (int i = 0; i < NC; i = i == 39 ? NC - 40 : i + 1) pw +=   std::norm(spec(j, K[i] + b));
       for (int r0 = row_hint != 999 ? row_hint - 1 : -sym[ns - 1] + sym[0] + 3; r0 < (row_hint != 999 ? row_hint + 2 : ROWS - 3); r0++) {
         float s = 0; int cnt = 0;
         for (int j = 0; j < ns; j++) { const int r = r0 + sym[j] - sym[0]; if (r >= 0 && r < ROWS) { s += M[j][r] - .15f; cnt++; } }
@@ -199,8 +202,9 @@ private:
   static constexpr double FS = 22.4e6;
   const Tables &T; int K[NC], pos[2][ROWS][NP], dat[2][ROWS][ND]; float sg[2][ROWS][NP], scr[2][ROWS][ND]; int l_ = 0;   // l_: layout in use
   float h[28][TAPS]; int sglo[NP]; float sgc[NP][9]; int mt;
-  std::vector<cf> x[2]; std::vector<std::array<std::array<cf, N>, 2>> Y;
-  Fft2048 fft; cf fo[N];
+  std::vector<cf> x[2]; struct Spec { alignas(64) float r[N], i[N]; }; std::vector<Spec> Y = std::vector<Spec>(20); int ny = 0;
+  cf spec(int j, int k) const { return {Y[size_t(j)].r[k + N / 2], Y[size_t(j)].i[k + N / 2]}; }
+  Fft4 fft;
   double carrier = 1e9;  // of the last good capture, in carrier steps
   int misses = 99, last_l = 1;
   int par = -1;   // active pilot comb of the row just equalised, -1 = both (one-antenna layout)
@@ -208,6 +212,34 @@ private:
   static int place(int i, int m) { const int n = int(5185L * (i / m) % 18432); return (n / 1536 * 1536 + 1535 - n % 1536) * m + m - 1 - i % m; }
   static int bin(int k) { return k & (N - 1); }
 
+#ifdef __ARM_FEATURE_DOTPROD
+  // 8-bit samples (the words hold them times 8), 8-bit taps with the frequency shift inside; the turn left over depends on the first sample's number only.
+  int8_t tr[28][TAPS], ti[28][TAPS]; float ts[28][2], tscale = 0; int tmix = 999; std::vector<int8_t> b8[2];
+  void taps() {
+    tmix = mix20; float top = 0; for (auto &p : h) for (float v : p) top = std::max(top, std::abs(v)); tscale = 127 / top;
+    for (int p = 0; p < 28; p++) { int a = 0, b = 0; for (int k = 0; k < TAPS; k++) { const auto z = double(h[p][k]) * tscale * std::polar(1.0, -2 * M_PI * ((mix20 * k) % 20) / 20);   /* polar wants no negative length */ a += tr[p][k] = int8_t(std::lround(z.real())); b += ti[p][k] = int8_t(std::lround(z.imag())); } ts[p][0] = float(a); ts[p][1] = float(b); }
+  }
+  void resample(const uint64_t *w, int n, float *rms) {
+    static_assert(TAPS % 16 == 0); n = n / 100 * 100; if (tmix != mix20) taps(); constexpr int B = TAPS / 2 - 1;
+    for (auto &v : b8) { v.resize(size_t(n) + TAPS * 2); std::memset(v.data(), 0, TAPS); std::memset(v.data() + TAPS + n, 0, TAPS); } int8_t *re = b8[0].data() + TAPS, *im = b8[1].data() + TAPS;
+    int64_t mr = 0, mi = 0, e = 0; for (int i = 0; i < n; i++) { re[i] = int8_t(w[i] >> 3); im[i] = int8_t(w[i] >> 15); }
+    for (int i = 0; i < n; i++) { mr += re[i]; mi += im[i]; } for (int i = 0; i < n; i++) e += re[i] * re[i] + im[i] * im[i];
+    const float ar = float(mr) / float(n), ai = float(mi) / float(n), pw = float(e) / float(n) - ar * ar - ai * ai; rms[0] = 8 * std::sqrt(std::max(pw, 0.f)); const float gn = 1 / (std::sqrt(std::max(pw, 1e-9f)) * tscale);
+    float ro[20][2]; for (int i = 0; i < 20; i++) { const auto z = std::polar(double(gn), -2 * M_PI * ((mix20 * i) % 20) / 20); ro[i][0] = float(z.real()); ro[i][1] = float(z.imag()); }
+    float dc[28][2]; for (int p = 0; p < 28; p++) { dc[p][0] = ar * ts[p][0] - ai * ts[p][1]; dc[p][1] = ar * ts[p][1] + ai * ts[p][0]; }
+    const int m = n / 25 * 28; x[0].resize(size_t(m)); float *o = reinterpret_cast<float *>(x[0].data());
+    for (int g = 0; g < n / 25; g += 4, o += 4 * 56) for (int p = 0; p < 28; p++) {     // four groups with the same taps at once
+      const int i = g * 25 + p * 25 / 28 - B, q = p * 25 % 28; int32x4_t rr[4], ri[4]; for (int l = 0; l < 4; l++) rr[l] = ri[l] = vdupq_n_s32(0);
+      int32x4_t ii[4] = {rr[0], rr[0], rr[0], rr[0]}, ir[4] = {rr[0], rr[0], rr[0], rr[0]};
+      for (int k = 0; k < TAPS; k += 16) { const int8x16_t y = vld1q_s8(tr[q] + k), z = vld1q_s8(ti[q] + k);
+#pragma clang loop unroll(full)
+        for (int l = 0; l < 4; l++) { const int8x16_t u = vld1q_s8(re + i + 25 * l + k), v = vld1q_s8(im + i + 25 * l + k); rr[l] = vdotq_s32(rr[l], u, y); ii[l] = vdotq_s32(ii[l], v, z); ri[l] = vdotq_s32(ri[l], v, y); ir[l] = vdotq_s32(ir[l], u, z); } }
+      const float32x2_t d2 = vld1_f32(dc[q]);
+#pragma clang loop unroll(full)
+      for (int l = 0; l < 4; l++) { const int32x4_t t = vpaddq_s32(vsubq_s32(rr[l], ii[l]), vaddq_s32(ri[l], ir[l])); const float32x2_t f = vsub_f32(vcvt_f32_s32(vpadd_s32(vget_low_s32(t), vget_high_s32(t))), d2);
+        const float *w2 = ro[(i + 25 * l + 40) % 20]; vst1_f32(o + 56 * l + 2 * p, vadd_f32(vmul_n_f32(f, w2[0]), vmul_f32(vrev64_f32(vmul_n_f32(f, w2[1])), vcreate_f32(0x3f800000bf800000ull)))); } }
+  }
+#else
   void resample(const uint64_t *w, int n, float *rms) {
     n = n / 25 * 25; std::vector<float> re(n + TAPS * 2), im(n + TAPS * 2);
     for (int a = 0; a < NA; a++) {
@@ -224,6 +256,7 @@ private:
       }
     }
   }
+#endif
 template <int M> static float slice1(float v) { constexpr float A = M == 6 ? 6.4807407f : M == 4 ? 3.1622777f : 1.4142136f; constexpr int H = (1 << M / 2) - 1; const float q = std::clamp(std::round((v * A + H) * .5f), 0.f, float(H)); return (2 * q - H) / A; }
 
   // Moving average of num/den over 25 carriers with repeated ends.
@@ -238,15 +271,40 @@ template <int M> static float slice1(float v) { constexpr float A = M == 6 ? 6.4
     smooth(t, rp, d); for (int i = 0; i < NC; i++) H[i] += d[i];
   }
   // Pilot-aided start, then decision-directed channel + common inter-carrier leakage. Leaves s[]; returns the error power.
+  // Without the decision-directed rounds: everything on the full grid of carriers -864..864 (index = carrier + 864), real and imaginary parts apart.
+  template <int M> float equalise0(int j, int r, int b, float &ku) {
+    constexpr int C = 1729; const float *yr = Y[size_t(j)].r + N / 2 + b - 864, *yi = Y[size_t(j)].i + N / 2 + b - 864; const int *po = pos[l_][r]; const float *sp = sg[l_][r]; int pk[NP]; float vr[NP], vi[NP], fr[NP], fi[NP];
+    for (int k = 0; k < NP; k++) { pk[k] = K[po[k]] + 864; vr[k] = yr[pk[k]] * sp[k]; vi[k] = yi[pk[k]] * sp[k]; }
+    int vote[2] = {0, 0}; for (int k = 0; k + 1 < NP; k += 2) { const float p = vr[k] * vr[k] + vi[k] * vi[k], q = vr[k + 1] * vr[k + 1] + vi[k + 1] * vi[k + 1]; vote[0] += p > 5 * q; vote[1] += q > 5 * p; }
+    par = l_ && std::max(vote[0], vote[1]) > NP / 2 * .6 ? int(vote[1] > vote[0]) : -1;
+    float ar = 0, ai = 0; for (int k = 2; k < NP; k++) { ar += vr[k] * vr[k - 2] + vi[k] * vi[k - 2]; ai += vi[k] * vr[k - 2] - vr[k] * vi[k - 2]; }
+    const double sl = std::atan2(double(ai), double(ar)) / 18; alignas(64) float zr[C + 63], zi[C + 63]; float cr[64], ci[64]; for (int i = 0; i < 64; i++) { cr[i] = float(std::cos(-sl * i)); ci[i] = float(std::sin(-sl * i)); }
+    for (int o = 0; o < C; o += 64) { const float br = float(std::cos(-sl * (o - 864))), bi = float(std::sin(-sl * (o - 864))); const int e = std::min(64, C - o); for (int i = 0; i < e; i++) { const float pr = br * cr[i] - bi * ci[i], pi = br * ci[i] + bi * cr[i], u = yr[o + i], v = yi[o + i]; zr[o + i] = u * pr - v * pi; zi[o + i] = u * pi + v * pr; } }
+    for (int k = 0; k < NP; k++) { vr[k] = zr[pk[k]] * sp[k]; vi[k] = zi[pk[k]] * sp[k]; }
+    float nv = 1e-9f; const int st = par < 0 ? 1 : 2, n = NP / st, o = par < 0 ? 0 : par;
+    for (int k = 0; k < n; k++) { float tr_ = 0, ti_ = 0; const int a = o + st * std::min(std::max(k - 4, 0), n - 9); const float *g = sgc[k < n - 5 ? k : NP - n + k]; for (int c = 0; c < 9; c++) { tr_ += vr[a + st * c] * g[c]; ti_ += vi[a + st * c] * g[c]; } fr[k] = tr_; fi[k] = ti_; const float x_ = vr[o + st * k] - tr_, y_ = vi[o + st * k] - ti_; nv += (x_ * x_ + y_ * y_) / float(n); }
+    // channel: straight lines between the pilots, flat outside; then z / channel in place, and 1 / weight
+    alignas(64) float id[C + 63]; const int w = 9 * st, k0 = pk[o];
+    auto part = [&](int from, int to, float hr, float hi, float dr, float di) { for (int i = from; i < to; i++) { const float t = float(i - from), a = hr + dr * t, c = hi + di * t, q = 1 / (a * a + c * c + 1e-30f), u = zr[i], v = zi[i]; zr[i] = (a * u + c * v) * q; zi[i] = (a * v - c * u) * q; id[i] = nv * q; } };
+    part(0, k0, fr[0], fi[0], 0, 0); for (int c = 0; c + 1 < n; c++) part(k0 + c * w, k0 + (c + 1) * w, fr[c], fi[c], (fr[c + 1] - fr[c]) / float(w), (fi[c + 1] - fi[c]) / float(w)); part(k0 + (n - 1) * w, C, fr[n - 1], fi[n - 1], 0, 0);
+    float *S = reinterpret_cast<float *>(s), dn[ND], er[ND]; const int *da = dat[l_][r]; const float *sc = scr[l_][r];
+    for (int d = 0; d < ND; d++) { const int i = da[d] + (da[d] >= 864); S[2 * d] = zr[i] * sc[d]; S[2 * d + 1] = zi[i] * sc[d]; dn[d] = id[i]; }
+    float p2 = 0, p4 = 0; for (int d = 0; d < ND; d++) { const float u = S[2 * d], v = S[2 * d + 1], p = u * u + v * v, x_ = u - slice1<M>(u), y_ = v - slice1<M>(v); p2 += p; p4 += p * p; er[d] = std::min(x_ * x_ + y_ * y_, 1.f); } ku = p4 * float(ND) / (p2 * p2);
+    float so[ND / 4]; for (int i = 0; i < ND / 4; i++) so[i] = er[4 * i + 1]; std::nth_element(so, so + ND / 8, so + ND / 4);    // median for the display, a quarter is enough
+    constexpr int W = 12; float ex[ND + 2 * W + 2]; for (int i = 0; i < W; i++) ex[i] = er[0]; std::memcpy(ex + W, er, sizeof er); for (int i = 0; i < W + 2; i++) ex[W + ND + i] = er[ND - 1];
+    float a = 0; for (int i = 0; i < 2 * W + 1; i++) a += ex[i]; for (int d = 0; d < ND; d++) { nl[d] = a; a += ex[d + 2 * W + 1] - ex[d]; } for (int d = 0; d < ND; d++) nl[d] = std::max(std::max(nl[d] * (1.f / (2 * W + 1)), dn[d]), 2e-4f);
+    return so[ND / 8] / .69f;
+  }
   template <int M> float equalise(int j, int r, int b, float &ku) {
+    if (EQ == 0) return equalise0<M>(j, r, b, ku);
     int vote[2] = {0, 0};   // neighbouring pilots: does one comb clearly dominate? (votes: the DC spike of the receiver must not decide)
-    for (int k = 0; k + 1 < NP; k += 2) { double p[2] = {0, 0}; for (int q = 0; q < NA; q++) for (int h = 0; h < 2; h++) p[h] += std::norm(Y[j][q][bin(K[pos[l_][r][k + h]] + b)]);
+    for (int k = 0; k + 1 < NP; k += 2) { double p[2] = {0, 0}; for (int q = 0; q < NA; q++) for (int h = 0; h < 2; h++) p[h] += std::norm(spec(j, K[pos[l_][r][k + h]] + b));
       if (p[0] > 5 * p[1]) vote[0]++; if (p[1] > 5 * p[0]) vote[1]++; }
     par = std::max(vote[0], vote[1]) > NP / 2 * .6 ? int(vote[1] > vote[0]) : -1;
     if (!l_) par = -1;
     cf z[2][NC], H[NC]; cf num[NC]; float den[NC]; std::fill(num, num + NC, cf(0)); std::fill(den, den + NC, 0.f);
     for (int q = 0; q < NA; q++) {
-      for (int i = 0; i < NC; i++) z[q][i] = Y[j][q][bin(K[i] + b)];
+      for (int i = 0; i < NC; i++) z[q][i] = spec(j, K[i] + b);
       cf v[NP], f[NP], acc = 0; for (int k = 0; k < NP; k++) { v[k] = z[q][pos[l_][r][k]] * sg[l_][r][k]; if (k > 1) acc += v[k] * std::conj(v[k - 2]); }
       const float sl = std::arg(acc) / 18; for (int i = 0; i < NC; i++) z[q][i] *= std::polar(1.f, -sl * K[i]);
       for (int k = 0; k < NP; k++) v[k] = z[q][pos[l_][r][k]] * sg[l_][r][k];
@@ -287,6 +345,7 @@ template <int M> static float slice1(float v) { constexpr float A = M == 6 ? 6.4
   }
   // Max-log Gray demap, I then Q, MSB first; positive = bit 0; the first bit's sense is opposite to the rest on air.
   template <int M> void demap(float *o) {
+    if constexpr (M == 2) { const float *S = reinterpret_cast<const float *>(s); for (int d = 0; d < ND; d++) { const float g = 2.8284271f / nl[d]; o[2 * d] = -S[2 * d] * g; o[2 * d + 1] = S[2 * d + 1] * g; } return; }
     constexpr int H = M / 2, Q = 1 << H; constexpr float A = M == 6 ? 6.4807407f : M == 4 ? 3.1622777f : 1.4142136f;
     for (int d = 0; d < ND; d++) for (int q = 0; q < 2; q++) {
       const float v = q ? s[d].imag() : s[d].real(); float m0[H], m1[H]; for (int b = 0; b < H; b++) m0[b] = m1[b] = 1e9f;

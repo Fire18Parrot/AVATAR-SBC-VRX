@@ -54,6 +54,8 @@ int main(int c, char **v) {
       if (p.size() > 2 && p[0] == 0x20 && p[1] == 0x42) { osd.feed(&p[2], p.size() - 2, msnow() / 1000); sh->osd_frames = uint32_t(osd.frames()); sh->osd_bad = uint32_t(osd.bad()); if (auto s = osd.screen(osdv); !s.empty()) { osdv = s[0]; sh->osd_seq = sh->osd_seq + 1; __sync_synchronize(); sh->osd_cols = s[1]; sh->osd_rows = s[2]; memcpy(sh->osd, &s[3], 2 * (s.size() - 3)); __sync_synchronize(); sh->osd_seq = sh->osd_seq + 1; } return; }
       const std::string t = avrx::status_line(p); if (t.empty()) return; float a, b, q; int e, g[4], st, ar; unsigned dn, up;
       if (sscanf(t.c_str(), "volt %f temp %f snr %f err %d agc %d,%d,%d,%d standby %d armed %d down_khz %u up_khz %u", &a, &b, &q, &e, g, g + 1, g + 2, g + 3, &st, &ar, &dn, &up) == 12) { sh->vtx_v = a; sh->vtx_t = b; sh->vtx_snr = q; sh->vtx_err = e; memcpy(sh->vtx_agc, g, sizeof g); sh->vtx_standby = st; sh->vtx_armed = ar; sh->vtx_down = dn; sh->vtx_up = up; sh->tel_n++; } }); };
+  sh->good = sh->bursts = sh->tried = 0; sh->mbps = 0;   /* values of the run before */
+  if (const char *s = getenv("CHIPSTART")) { if (system(s)) {} }   // takes 16 s; the menu is on the screen already
   sh->bind = 0; sh->bind_step = 0; sh->bind_note[0] = 0; sh->vtx_id = ids.vtx;
   const int fd = open("/dev/aicraw", O_RDWR | O_CLOEXEC); if (fd < 0) { perror("aicraw"); _exit(1); }   // threads are running already
   if (!getenv("RUNNING") && system("python3 /root/start4.py")) _exit(1);     // the raw channel is open first: otherwise the data would flood the normal driver

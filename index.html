@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AVATAR-OPENVRX: an Avatar receiver from a Radxa board</title>
+<title>AVATAR-SBC-VRX: an Avatar receiver from a Radxa board</title>
 <meta name="description" content="Free, open software that turns a Radxa Cubie A7Z into a stand-alone receiver for Walksnail Avatar video, using the Wi-Fi chip on the board.">
-<meta property="og:title" content="AVATAR-OPENVRX"><meta property="og:description" content="A Radxa Cubie A7Z as a stand-alone Avatar receiver. Free and open.">
-<meta property="og:image" content="https://fire18parrot.github.io/AVATAR-OPENVRX/img/social.png">
+<meta property="og:title" content="AVATAR-SBC-VRX"><meta property="og:description" content="A Radxa Cubie A7Z as a stand-alone Avatar receiver. Free and open.">
+<meta property="og:image" content="https://fire18parrot.github.io/AVATAR-SBC-VRX/img/social.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/exo2-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <a class="name" href="#start"><img src="icon.svg" alt="" width="34" height="34">AVATAR-OPENVRX</a>
+  <a class="name" href="#start"><img src="icon.svg" alt="" width="34" height="34">AVATAR-SBC-VRX</a>
   <nav aria-label="Page">
     <a href="#menu">Menu</a>
     <a href="#how">How it works</a>
     <a href="#build">Build one</a>
     <a href="#state">What works</a>
-    <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX">Source code</a>
+    <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX">Source code</a>
   </nav>
 </header>
 <main>
@@ -27,7 +27,7 @@
   <div>
     <h1>A small board becomes an Avatar receiver</h1>
     <p>The Radxa Cubie A7Z receives Walksnail Avatar video with the Wi-Fi chip it already has. No adapter, phone or PC. The picture comes out of USB-C, ready for goggles with a video input.</p>
-    <p class="get"><a class="button" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX">Get the source code</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/tree/main/case">Get the case files</a></p>
+    <p class="get"><a class="button" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX">Get the source code</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/tree/main/case">Get the case files</a></p>
     <p class="note">Free. It runs on our desk, not in the air yet, and you have to build it yourself: there is no SD card image.</p>
   </div>
   <img src="img/case-hero.webp" alt="Drawing of the receiver’s case: a dark box with a round fan grille and an antenna socket, hanging from a light holder" width="1200" height="1230">
@@ -51,7 +51,7 @@
     <li><h3>Decode</h3><p>All eight processor cores turn the samples into H.265 video and repair what got lost: up to 558 radio blocks a second.</p></li>
     <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 60 ms after the radio burst, at best, the picture leaves for the display.</p></li>
   </ol>
-  <p>The whole story, with registers, timing and everything that crashed, is in the <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/docs/RESEARCH.md">research notes</a>.</p>
+  <p>The whole story, with registers, timing and everything that crashed, is in the <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/docs/RESEARCH.md">research notes</a>.</p>
 </section>
 
 <section class="heat" aria-labelledby="heath">
@@ -74,10 +74,10 @@
         <li>Radxa Cubie A7Z with its FCU760K Wi-Fi module, and an antenna</li>
         <li>microSD card with Radxa’s Debian</li>
         <li>25 mm heat sink and a 35 mm, 5 V fan</li>
-        <li>Up to seven push buttons</li>
+        <li>Up to seven push buttons, or the <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/docs/HARDWARE.md#or-the-osd-joystick-of-a-camera">OSD joystick of an FPV camera</a></li>
         <li>The printed case, made to hang on the front of the Skyzone SKY04O Pro</li>
       </ul>
-      <p class="get"><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/docs/BUILD.md">Read the build guide</a></p>
+      <p class="get"><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/docs/BUILD.md">Read the build guide</a></p>
       <p class="note">Print the small test piece first. Nobody has printed the case yet, and the goggles’ sizes come from photos.</p>
     </div>
     <img src="img/case-open.webp" alt="Drawing of the opened case: lid, fan, and the board with its heat sink inside the box" width="1200" height="800" loading="lazy">
@@ -105,7 +105,7 @@
   <p>No Radxa? <a href="https://fire18parrot.github.io/AVATAR-OPENRF/">AVATAR-OPENRF</a> does the same on an Android phone or a Linux PC with an RTL8812EU adapter.</p>
 </section>
 </main>
-<footer><p>GPL-2.0, <a href="https://github.com/Fire18Parrot/AVATAR-OPENVRX/blob/main/THIRD_PARTY_NOTICES.md">third-party parts</a>. Written with Claude.</p><p>Not connected with Caddx, Walksnail, Artosyn, Radxa or Skyzone.</p></footer>
+<footer><p>GPL-2.0, <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/THIRD_PARTY_NOTICES.md">third-party parts</a>. Written with Claude.</p><p>Not connected with Caddx, Walksnail, Artosyn, Radxa or Skyzone.</p></footer>
 <script>
 {
   const pages = [['status','Status','picture rate, bitrate, VTX voltage and temperatures at a glance.'],['album','Album','your recordings, played back on the board.'],['trans','Transmission','channel, signal quality and gain.'],['settings','Settings','buttons, camera, display and debugging.'],['display','Display','brightness, scaling, picture shape and OSD font.'],['debug','Debug','link test, test pictures, and losing blocks on purpose.'],['quick','Quick bar','recording, grid, marker and brightness without opening the menu.'],['bar','Settings bar','the picture stays visible while you change things.'],['hud2','Overlay','four levels of detail. This is the second.'],['hud4','Full overlay','everything the receiver knows, with one-minute curves.'],['osd','OSD','Betaflight characters over the video, here as a test picture.']];

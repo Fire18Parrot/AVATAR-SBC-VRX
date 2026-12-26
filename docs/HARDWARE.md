@@ -1,0 +1,48 @@
+# Buttons, fan and case
+
+## Buttons
+Each button goes between its pin and ground. No resistors. **Never use pins 1, 2, 4 and 17**: they carry power.
+
+![Pins](img/pinout.svg)
+
+| Button | Pin | Line |
+|---|---|---|
+| Up | 29 | PB2 |
+| Down | 31 | PB3 |
+| Left | 35 | PB6 |
+| Right | 40 | PB7 |
+| Press | 36 | PB4 |
+| Back | 38 | PB8 |
+| Record (optional) | 12 | PB5 |
+| Ground | 30, 34 or 39 | |
+
+The software has claimed these lines on the board, with pull-up. Real buttons are untested. Find pin 1 on Radxa's drawing before you solder.
+
+## Fan
+35 x 35 x 10 mm, 5 V. The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
+
+## Case
+![Closed](img/case-hero.webp)
+![From below](img/case-ports.webp)
+
+76 x 40.5 x 29 mm plus the hinge. It hangs on the front of the goggles; the holder clips over their fan cover. Room for the pin header, a 25 x 25 mm heat sink, a 35 mm fan, an SMA socket, and openings for the microSD card and the connectors.
+
+**Not printed yet.** The model has been checked for collisions with Radxa's 3D models of board V1.10 and V2.00. These sizes are estimates from photos: the SKY04O Pro's fan cover (31 x 34 x 11 mm), its distance to the front edge (12 mm) and the hinge. Print `holder_gauge.stl` first, it takes about 5 minutes and shows whether the holder fits.
+
+| Part | Print time, about | |
+|---|---|---|
+| `holder_gauge.stl` | 5 min | test piece |
+| `holder.stl` | 1 h | |
+| `lid.stl` | 45 min | |
+| `base.stl` | 2 h 30 | |
+
+PETG or ASA. Screws: board 4x M2.5x5, fan 4x M2.5x14 with nuts, lid 2x M3x10, hinge M3x20 with nut.
+
+Assembly: SMA lead, board, fan onto the lid, hook the lid in at the microSD end, two screws, hinge.
+
+Other sizes: `pip install cadquery`, then in `case/`:
+```
+mkdir -p out ref
+python case.py '{"cover_w":31,"cover_d":34,"cover_h":11,"front":12,"heatsink":6,"fan_h":10,"fan_holes":29}'
+```
+`check.py` tests for collisions. It needs Radxa's 3D files, which are not ours to share: convert them with `python board.py FILE.step v1` first.

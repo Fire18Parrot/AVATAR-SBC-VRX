@@ -1,0 +1,23 @@
+// Shared memory between the receiver (rx) and the screen program (view): /dev/shm/avrx. Plain values, each written by one side only.
+#pragma once
+#include <stdint.h>
+#define SHARED_MAGIC 0x41565233
+typedef struct {
+  uint32_t magic; volatile uint32_t beat;                      // beat: rx counts up once per second
+  // rx -> screen, values of the last second
+  int32_t bursts, good, synced, tried, skipped, second, bits, gain, shift, resync, keys, lost_pics, missing, restarts, redials, gainch, usb_lost, late_beacons, sent; int32_t cfo;
+  float level, quiet, clip, kurt, evm, ms_block, delay, mbps;
+  // the VTX's own report
+  uint32_t tel_n; float vtx_v, vtx_t, vtx_snr; int32_t vtx_err, vtx_agc[4], vtx_standby, vtx_armed; uint32_t vtx_down, vtx_up;
+  // flight controller OSD: version (even = complete), columns, rows, cells (character | page << 8 | blink << 15)
+  volatile uint32_t osd_seq; uint32_t osd_frames, osd_bad; uint16_t osd_cols, osd_rows, osd[60 * 22];
+  // screen -> rx: tests
+  volatile int32_t want_gain;                                  // 0 automatic, else entry
+  volatile int32_t want_loss;                                  // drop this many of 1000 good blocks
+  volatile int32_t want_redial;                                // counts up: call the VTX again
+  // recordings: rx writes and plays them (/root/vrx/rec)
+  volatile int32_t tz;                                         // seconds to add to UTC: rx has no time zone data
+  volatile int32_t want_rec;                                   // 1: record
+  volatile int32_t want_play; char play_name[64];              // counts up: play this file; empty name: stop
+  volatile int32_t rec, rec_s, rec_bad, play, play_s, play_len; // state: running, seconds, disk full or no picture
+} Shared;

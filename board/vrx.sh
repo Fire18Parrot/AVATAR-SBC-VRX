@@ -1,0 +1,12 @@
+#!/bin/bash
+# vrx.sh [SECONDS] : the whole receiver: radio -> picture and menu. Starts again when something ends; carries out what the menu asks for (/dev/shm/avcmd).
+systemctl stop kmsconvt@tty1.service 2>/dev/null; echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null; cd /dev/shm; rm -f avcmd; end=$((SECONDS + ${1:-100000000}))
+stop() { pkill -x rx; for i in {1..30}; do pgrep -x view > /dev/null || return; sleep 0.1; done; pkill -x view; sleep 1; }   # view ends by itself when rx is gone, and gives its memory back
+trap 'stop; exit' TERM INT
+for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do echo ${CLK:-1200000} > $f; done   # the board died twice in a fast chip start at full clock (cause open)
+n=0; while ((SECONDS < end && n++ < 5)); do
+  /root/stepstart.sh > step.log 2>&1; [ -f rx.log ] && mv rx.log rx.old.log; [ -f view.log ] && mv view.log view.old.log
+  VIEW="/root/hw/view 5 > /dev/shm/view.log 2>&1" /root/rx $((end - SECONDS)) /root/tables.bin /root/link.pkt 8 > rx.log 2>&1 & p=$!
+  while kill -0 $p 2>/dev/null; do sleep 0.5; [ -f avcmd ] || continue; c=$(cat avcmd); rm -f avcmd; case $c in restart) stop;; reboot) stop; systemctl reboot; exit;; off) stop; systemctl poweroff; exit;; esac; done
+  wait $p; stop; sleep 1
+done

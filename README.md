@@ -1,0 +1,48 @@
+# AVATAR-OPENVRX
+
+**A Radxa Cubie A7Z as a stand-alone receiver for Walksnail Avatar video.** The Wi-Fi chip on the board does the radio. No USB adapter, no phone, no PC. The picture comes out of USB-C with a menu, an overlay and the flight controller's OSD on top.
+
+[Website](https://fire18parrot.github.io/AVATAR-OPENVRX/) | [How the radio works](docs/RESEARCH.md) | [Build it](docs/BUILD.md) | [Buttons, fan and case](docs/HARDWARE.md) | Sister project: [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) for Android and Linux PCs
+
+![The menu over a painted landscape](docs/img/ui-status.webp)
+
+*The menu as the program draws it. The landscape is painted and the values are examples.*
+
+## Where it stands
+This is a first public version from a desk, tested with one board and one VTX. **It is not ready for flying**, and there is no ready-made SD card image.
+
+| Works | Not yet |
+|---|---|
+| Calling the VTX and receiving, on 5839 MHz | Other channels, and binding on the board |
+| About 100 pictures/s decoded in hardware, 1280x720 | More than about 2 minutes at full rate: without a fan it gets hot and slows down |
+| Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |
+| About 60 to 110 ms from the radio burst to the display output | The display's own delay is not measured |
+| Menu, overlay, OSD test picture, recording and playback | OSD from a real flight controller is untested here |
+| Software for seven buttons | Nobody has pressed a real button yet |
+| | The case has not been printed yet; some sizes are estimates |
+| | Range, output power and long runs are not measured |
+
+## This transmits
+The VTX sends video only while it hears goggles, so the board imitates them. It sends about 140 short 40 MHz wide packets a second around 5830 MHz and **does not check first whether the channel is free**. Check what is allowed where you live. Use it only with your own VTX, with its antenna on and a fan running, and with your goggles off.
+
+It also replaces the driver and runs its own code inside the Wi-Fi chip. The board crashed several times during development. Normal Wi-Fi does not work meanwhile.
+
+## What is in here
+| Folder | |
+|---|---|
+| `chip/` | the program that runs inside the AIC8800D80: gapless samples, exactly timed calls, fixed gain |
+| `driver/` | changes to the chip's Linux driver: `/dev/aicmem`, `/dev/aicraw` |
+| `rx/` | the receiver: decoder on eight cores, repair of lost blocks, automatic gain, recordings |
+| `view/` | hardware H.265, display output, menu, overlay, OSD, buttons |
+| `board/` | start scripts |
+| `case/` | printable case that hangs on the front of the goggles (made for the Skyzone SKY04O Pro) |
+
+![The case opened](docs/img/case-open.webp)
+
+## Thank you, MH1412
+The video decoder builds on [MH1412's Artosyn reverse engineering](https://github.com/mh1412/Artosyn-Reverse-Engineering).[^1]
+
+[^1]: The decoder tables and the pilot, scrambler and bit-order constants come from or build on that work and are used with the author's permission. That repository has no general licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Licence
+Our code: GPL-2.0, see [LICENSE](LICENSE). Exceptions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Wi-Fi chip's firmware and Allwinner's video libraries are **not** included; they come with Radxa's system. Not connected with Caddx, Walksnail, Artosyn, Radxa, Quectel, AICSemi or Skyzone. Written with Claude (Anthropic).

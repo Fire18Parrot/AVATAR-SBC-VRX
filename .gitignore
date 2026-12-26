@@ -1,0 +1,7 @@
+*.pkt
+*.elf
+rx/rx
+view/view
+case/out/
+case/ref/
+__pycache__/

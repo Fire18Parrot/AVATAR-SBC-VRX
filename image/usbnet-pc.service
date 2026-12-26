@@ -1,0 +1,12 @@
+[Unit]
+Description=USB network to the PC
+RequiresMountsFor=/config
+After=systemd-modules-load.service
+
+[Service]
+ExecStart=/usr/local/sbin/usbnet-pc
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

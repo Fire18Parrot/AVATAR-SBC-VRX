@@ -1,0 +1,11 @@
+[Unit]
+Description=New SSH host keys at the first start (the original image has the same ones on every card)
+ConditionPathExists=!/var/lib/avatar-firstboot
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rm -f /etc/ssh/ssh_host_* && ssh-keygen -A && touch /var/lib/avatar-firstboot && sync'
+
+[Install]
+WantedBy=multi-user.target

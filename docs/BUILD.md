@@ -52,6 +52,8 @@ Goggles off. VTX on, with antenna and fan. Display on the USB-C port that carrie
 ```
 Without buttons, the menu can be operated with `echo -n KEY > /dev/shm/avkeys`: `u d l r` directions, `o` press, `b` back, `R` record.
 
+Start with the board: copy `image/avatar-vrx.service` to `/etc/systemd/system/`, then `systemctl mask kmsconvt@tty1; systemctl enable avatar-vrx`. How to make a whole SD card image: [image/README.md](../image/README.md).
+
 ## 6. Bind the VTX
 Menu, Transmission, "Bind an air unit". When the menu asks for it, press the bind button on the VTX.
 

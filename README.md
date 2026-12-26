@@ -1,8 +1,8 @@
-# AVATAR-OPENVRX
+# AVATAR-SBC-VRX
 
 **A Radxa Cubie A7Z as a stand-alone receiver for Walksnail Avatar video.** The Wi-Fi chip on the board does the radio. No USB adapter, no phone, no PC. The picture comes out of USB-C with a menu, an overlay and the flight controller's OSD on top.
 
-[Website](https://fire18parrot.github.io/AVATAR-OPENVRX/) | [How the radio works](docs/RESEARCH.md) | [Build it](docs/BUILD.md) | [Buttons, fan and case](docs/HARDWARE.md) | Sister project: [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) for Android and Linux PCs
+[Website](https://fire18parrot.github.io/AVATAR-SBC-VRX/) | [How the radio works](docs/RESEARCH.md) | [Build it](docs/BUILD.md) | [Buttons, fan and case](docs/HARDWARE.md) | Sister project: [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) for Android and Linux PCs
 
 ![The menu over a painted landscape](docs/img/ui-status.webp)
 
@@ -18,7 +18,7 @@ This is a first public version from a desk, tested with one board and one VTX. *
 | Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |
 | About 60 to 110 ms from the radio burst to the display output | The display's own delay is not measured |
 | Menu, overlay, OSD test picture, recording and playback | OSD from a real flight controller is untested here |
-| Software for seven buttons | Nobody has pressed a real button yet |
+| Software for seven buttons, or a camera's OSD joystick | Nobody has pressed a real button yet |
 | | The case has not been printed yet; some sizes are estimates |
 | | Range, output power and long runs are not measured |
 

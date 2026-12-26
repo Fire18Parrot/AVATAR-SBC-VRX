@@ -18,6 +18,21 @@ Each button goes between its pin and ground. No resistors. **Never use pins 1, 2
 
 The software has claimed these lines on the board, with pull-up. Real buttons are untested. Find pin 1 on Radxa's drawing before you solder.
 
+## Or: the OSD joystick of a camera
+The little joystick board that comes with FPV cameras such as the Caddx Ratel 2 can take the place of the buttons. It has two wires, and every direction connects them through a different resistance. The 40-pin header has no analogue input, so the board charges a small capacitor and measures how fast the joystick empties it.
+
+You need one 1 kOhm resistor and one 100 nF ceramic capacitor (marked 104).
+
+![Joystick wiring](img/joystick.svg)
+
+1. Joystick wire OSD (green in Caddx's drawing) through the 1 kOhm resistor to **pin 7**.
+2. The capacitor between the OSD wire and GND, on the joystick's side of the resistor.
+3. Joystick wire GND (black) to **pin 9**, right next to pin 7.
+
+Then teach it once, on the board: `/root/hw/joystick learn` asks for each direction. After that `vrx.sh` starts it by itself. Press = OK, press for 0.6 s = back. There is no record button; recording is in the menu's quick bar.
+
+The pin, the timing and the menu keys were tested on the board with the chip's internal resistors. **No real joystick has been connected yet.** If "learn" says that two directions look the same, `joystick show` prints the times.
+
 ## Fan
 35 x 35 x 10 mm, 5 V. The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
 

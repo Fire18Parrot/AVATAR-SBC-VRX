@@ -78,7 +78,7 @@ static const char *build(const Stat *s) { nr = 0; char b[64]; switch (page) {
     row(R_TOGGLE, "OSD test picture")->v = &conf.t_osd; r = row(R_CHOICE, "Screen test picture"); r->v = &conf.t_pat; r->hi = 4; r->opt = PAT; r = row(R_CHOICE, "Lose radio blocks"); r->v = &conf.t_loss; r->hi = 4; r->opt = LOSS; r = row(R_CHOICE, "Receiver gain"); r->v = &conf.t_gain; r->hi = 9; r->opt = GAIN;
     row(R_ACT, "Call the air unit again")->id = C_REDIAL; r = row(R_ACT, "Save a report"); r->id = C_REPORT; r->hi = 1; snprintf(r->r, sizeof r->r, "%.60s", s->report); return "Debug"; }
   case P_CTRL: INFO("Press / push right", "Open menu"); INFO("Push forward", "Value bar"); INFO("Push backward", "Quick bar"); INFO("In the menu", "Push to move, press to confirm"); INFO("Back button", "Previous menu"); return "Control";
-  case P_ABOUT: INFO("Receiver", "AVATAR-OPENRF VRX"); INFO("Software", "%s", s->ver); INFO("Board", "Radxa Cubie A7Z"); row(R_ACT, "Restart video receiver")->id = C_RESTART; row(R_ACT, "Restart device")->id = C_REBOOT; row(R_ACT, "Switch off")->id = C_OFF; return "About"; } return ""; }
+  case P_ABOUT: INFO("Receiver", "AVATAR-SBC-VRX"); INFO("Software", "%s", s->ver); INFO("Board", "Radxa Cubie A7Z"); row(R_ACT, "Restart video receiver")->id = C_RESTART; row(R_ACT, "Restart device")->id = C_REBOOT; row(R_ACT, "Switch off")->id = C_OFF; return "About"; } return ""; }
 static int can(const Row *r) { return r->type != R_NOTE; }
 static void go(int p) { page = p; sel = top = edit = 0; confirm = -1; }
 // ---- quick bar and value bar

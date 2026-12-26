@@ -49,20 +49,20 @@
     <li><h3>Call</h3><p>The VTX sends only while it hears goggles. A Wi-Fi packet, calculated so that its waveform holds the goggles’ beacon, goes out every 7.163 ms.</p></li>
     <li><h3>Record</h3><p>Our own program inside the Wi-Fi chip turns its factory test recorder into a radio: 20 million samples a second, in step with the VTX.</p></li>
     <li><h3>Decode</h3><p>All eight processor cores turn the samples into H.265 video and repair what got lost: up to 558 radio blocks a second.</p></li>
-    <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 60 ms after the radio burst, at best, the picture leaves for the display.</p></li>
+    <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 52 ms after the radio burst the picture leaves for the display.</p></li>
   </ol>
   <p>The whole story, with registers, timing and everything that crashed, is in the <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/docs/RESEARCH.md">research notes</a>.</p>
 </section>
 
 <section class="heat" aria-labelledby="heath">
   <div>
-    <h2 id="heath">It needs a fan</h2>
-    <p>With only a small heat sink the board slows down within two minutes and loses radio blocks. That is why the case has room for a 25 mm fan. We’re also making the decoder lighter.</p>
+    <h2 id="heath">It keeps its cool now</h2>
+    <p>The first decoder kept all cores busy, and after three minutes the hot board lost four of ten radio blocks. The new one needs about half the processor. These numbers are without a fan, on an open desk. In the closed case there is a 25 mm fan.</p>
   </div>
   <dl>
-    <div style="--w:96%"><dt>At the start, 56 to 65 °C</dt><dd>about 537 of 558 blocks a second</dd></div>
-    <div style="--w:72%"><dt>After 100 seconds, 74 °C</dt><dd>402</dd></div>
-    <div style="--w:58%"><dt>After 3 minutes, 77 °C</dt><dd>323</dd></div>
+    <div style="--w:99%"><dt>New decoder, 10 seconds, 50 °C</dt><dd>552 of 558 blocks a second</dd></div>
+    <div style="--w:98.5%"><dt>New decoder, 4 minutes, 64 °C</dt><dd>550</dd></div>
+    <div style="--w:58%"><dt>First decoder, 3 minutes, 77 °C</dt><dd>323</dd></div>
   </dl>
 </section>
 

@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## Artosyn-Reverse-Engineering (MH1412)
 
-`rx/tables.bin`, and the pilot, scrambler and bit-order constants in `rx/decoder.h`, come from or build on
+`rx/tables.bin`, and the pilot, scrambler and bit-order constants and the rate-2/3 table in `rx/decoder.h`, come from or build on
 [Artosyn-Reverse-Engineering](https://github.com/mh1412/Artosyn-Reverse-Engineering) by MH1412 (revision fdc98c3),
 used with the author's permission. That repository has no general licence, and its own notice says that the AR8030 tables
 were supplied by independent research without a separate redistribution licence.

@@ -17,7 +17,7 @@ struct Pictures {   // on_user: messages in front of the video (telemetry, OSD),
     lastnow = now; long u = top < 0 ? seq : top + ((seq - int(top & 255) + 128) & 255) - 128; if (top < 0) next = u; if (u > top || top < 0) top = u; if (int32_t(burst - topb) > 0) topb = burst;
     if (u < next) { late++; return; } wait.emplace(u, Rec{now, avrx::Bytes(p, p + n), user, id, born_}); drain(now);
   }
-  static bool full(size_t n) { return n == 2240 || n == 4480 || n == 6720; }   // QPSK, 16QAM, 64QAM, messages in front included
+  static bool full(size_t n) { return n == 2240 || n == 4480 || n == 6720 || n == 9024; }   // steps 2 .. 5, messages in front included
   void drain(double now) {
     while (!wait.empty()) { auto i = wait.begin(); if (i->first != next) { if (now - i->second.first < hold) { if (i->second.id < 0 || (!open.empty() && *open.begin() < i->second.id)) return; early++; } gaps += i->first - next; next = i->first; }
       give(next, i->second); next++; wait.erase(i); }

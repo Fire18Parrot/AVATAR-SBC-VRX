@@ -72,7 +72,26 @@ The third round (0.2.0) was about weak signals and higher rates [M]:
 - Needed signal to noise ratio in 20 MHz for nearly all blocks, from recordings with noise added: **QPSK 2.5 dB, 16QAM 8.5 dB, 64QAM 16 dB.** In the same test the earlier version (first try only) read no QPSK block at 5 dB.
 - No false data: nothing accepted in 114,000 blocks of noise. Of deliberately damaged bursts 421 blocks were accepted, and every one was identical to the undamaged data.
 
-**Rate control.** The receiver asks the VTX for QPSK, 16QAM or 64QAM (about 10, 20 or 30 Mbit/s) by the signal quality of the pilots, and steps down at once on heavy losses, or after 5 s of small ones. In a 48-minute run it went to 64QAM too early: 1.5 % of the blocks were lost there and 4 % of the pictures were missing. With higher limits, 20 minutes at 16QAM: 0.5 % of the pictures missing, no step changes. With a better antenna (reading 19.3) it chose 64QAM by itself, and 508 s at 64QAM gave 557.8 of 558 blocks per second, 0.2 % of the pictures missing and 23 Mbit/s of video. 64QAM ran live at 550 to 560 of 558 blocks per second (26 Mbit/s of video) at close range. The VTX's next two steps (MCS 5 and 6) use another code that we cannot read yet: a gap in our decoder, not in the chip. A 40 MHz channel needs twice the samples. With 16 bits per sample they do not fit through the chip's USB link (80 of 45 MB/s). Sending fewer bits per sample might get around that; it would also double the decoding work. Not tried. So about 30 Mbit/s is the end of the present software, not a proven limit of the board.
+**Rate control.** The receiver asks the VTX for QPSK, 16QAM or 64QAM (steps 2, 3 and 4) by the signal quality of the pilots, and steps down at once on heavy losses, or after 5 s of small ones. In a 48-minute run it went to 64QAM too early: 1.5 % of the blocks were lost there and 4 % of the pictures were missing. With higher limits, 20 minutes at 16QAM: 0.5 % of the pictures missing, no step changes. With a better antenna (reading 19.3) it chose 64QAM by itself, and 508 s at 64QAM gave 557.8 of 558 blocks per second, 0.2 % of the pictures missing and 23 Mbit/s of video. 64QAM ran live at 550 to 560 of 558 blocks per second (26 Mbit/s of video) at close range.
+
+**Hiccups (0.3.0).** One or two bursts (4 to 10 blocks) are lost every now and then even with a strong signal; we do not know why. Until 0.3.0 the rate control took each of these for a bad link and stepped down: 69 times in 30 minutes, 210 seconds of them below 64QAM. Now, when the signal is well above the limit, blocks must still be missing 60 ms later. Old and new rule by turns on the same desk [M]:
+
+| rule | signal | blocks lost per 1000 | steps down | time in 64QAM | pictures per 5 s |
+|---|---|---|---|---|---|
+| old | 18.8 | 2.2 | 27 | 34 of 213 s | 497.3 |
+| new | 18.8 | 3.2 | 3 | 209 of 214 s | 497.5 |
+| old | 19.5 | 0.4 | 2 | 211 of 214 s | 499.4 |
+| new | 19.5 | 0.3 | 0 | 213 of 213 s | 499.4 |
+
+**Step 5 (0.3.0) is readable but slower.** It is 64QAM with the rate 2/3 code (WiMAX 2/3A; the tables come from MH1412's AR8030 work). The radio carries a third more, yet the video gets smaller: 18 to 19 Mbit/s, against 23 in step 4 (30 s runs) [M]. The reason is in the VTX: its own table (firmware 39.44.18, 720p100, 20 MHz) sets the encoder to 1.8, 4, 8, 16, 24 and 20 Mbit/s for steps 0 to 5, and has no step 6. In six minutes at step 5, 61 seconds had losses. So automatic stops at step 4, and the menu does not offer step 5. The "10, 20, 30 Mbps" in the menu are round numbers for the radio; the video gets up to 8, 16 and 24.
+
+**40 MHz: tried, no video.** The same table allows 35.8 Mbit/s in a 40 MHz channel [M]. What we found:
+- The VTX changes its bandwidth when the beacon asks for it, but only at the next call after a pause [M].
+- Its signal is then the 20 MHz one at twice the speed, and our decoder locks on it [M].
+- The chip can deliver it: 40 MS/s with 5 bits per value, packed in time. The USB link still loses 6 to 7 % [M].
+- After it has locked at 40 MHz the VTX no longer hears our beacons, sends only its slow answers and lets go after 2.0 s [M]. The beacon's time, rhythm, clock and frequency are not the reason. Perhaps it expects the beacon at twice the speed too [guess].
+
+So 24 Mbit/s of video is the end for a 20 MHz channel. That limit is the VTX's, not the board's.
 
 **Who decodes what.** Blocks of a burst arrive 1.2 ms apart. If every core takes the next block, the last one often lands on a slow core. Now the fast cores always take the oldest block, and a slow one helps only when three are waiting or one has waited for 4 ms: 6 ms less delay, and the board runs 2 to 3 K cooler.
 
@@ -130,4 +149,4 @@ With the VTX's bind button pressed, the VTX reports bind mode, restarts in the m
 [M] Tested once, by switching the VTX off and on during a run. There were 20 s without a readable block, including the VTX's own start. The receiver pauses its calls and begins again every 4 s. About 3 s after the VTX's signal was back, video ran at the full rate again.
 
 ## 11. Open
-Other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).
+Other channels, binding other VTXs, range, 40 MHz, the cause of the short hiccups, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).

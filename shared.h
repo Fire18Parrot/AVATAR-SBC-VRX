@@ -14,7 +14,7 @@ typedef struct {
   // screen -> rx: tests
   volatile int32_t want_gain;                                  // 0 automatic, else entry
   volatile int32_t want_loss;                                  // drop this many of 1000 good blocks
-  volatile int32_t want_rate, want_power;                      // step of the video: 0 automatic, 2 QPSK, 3 16QAM, 4 64QAM; our own transmit power in dBm, 0 .. 11
+  volatile int32_t want_rate, want_power;                      // step of the video: 0 automatic, 2 QPSK, 3 16QAM, 4 64QAM, 5 64QAM with the 2/3 code; our own transmit power in dBm, 0 .. 11
   int32_t rate, viewers; float snr;                            // rx -> screen: step asked for, players on the network stream, signal / noise at the pilots (dB)
   volatile int32_t want_redial;                                // counts up: call the VTX again
   // recordings: rx writes and plays them (/root/vrx/rec)

@@ -48,7 +48,7 @@ struct Tables {
 };
 
 struct Record { int seq = -1, len = 0; std::vector<uint8_t> data, user; };   // user: bytes in front of the video (messages, telemetry)
-struct BlockResult { float snr = 0; int block = 0, nsym = 0, words = 0, bits = 6;   /* bits per carrier: 6 = 64QAM, 4 = 16QAM, 2 = QPSK */ float evm = 0; bool ok = false; Record rec; };
+struct BlockResult { float snr = 0; int block = 0, nsym = 0, words = 0, bits = 6;   /* bits per carrier: 6 = 64QAM, 4 = 16QAM, 2 = QPSK */ int high = 0;   /* 1: the 2/3 code (64QAM only) */ int step() const { return bits / 2 + 1 + high; }   /* as the VTX counts: 2 .. 5 */ float evm = 0; bool ok = false; Record rec; };
 inline thread_local double TMs[8]; inline thread_local long ITs = 0, ITn = 0; inline double tnow() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 struct ShotResult {
   bool sync = false; int layout = 0, row = 999; float cp = 0, cfo = 0, score = 0; int shift = 0, r0 = 0, r1 = 0;
@@ -93,7 +93,13 @@ public:
       sglo[i] = lo;
       for (int k = 0; k < 9; k++) { double x = lo + k - i; sgc[i][k] = float(a + b * x + c * x * x); }
     }
-    mt = T.start.size() - 1; sq.assign(6912, 0); for (int k = 0; k < 55296; k++) sq[size_t(k >> 3)] |= uint8_t(T.seq[size_t((5097 + k) % 32767)] << (7 - (k & 7)));
+    code[0].start = T.start; code[0].edge = T.edge; code[0].target = T.target; code[0].bytes = 144;
+    // The 2/3 code (step 5): WiMAX 2/3A, 8 x 24 squares of 96, the number says how far the diagonal is turned. Squares, bit order and scrambler are the ones of the 1/2 code; the fifth row of squares has its checks turned round (found in our recordings).
+    { static constexpr int8_t H[8][24] = {{3, 0, -1, -1, 2, 0, -1, 3, 7, -1, 1, 1, -1, -1, -1, -1, 1, 0, -1, -1, -1, -1, -1, -1}, {-1, -1, 1, -1, 36, -1, -1, 34, 10, -1, -1, 18, 2, -1, 3, 0, -1, 0, 0, -1, -1, -1, -1, -1},
+        {-1, -1, 12, 2, -1, 15, -1, 40, -1, 3, -1, 15, -1, 2, 13, -1, -1, -1, 0, 0, -1, -1, -1, -1}, {-1, -1, 19, 24, -1, 3, 0, -1, 6, -1, 17, -1, -1, -1, 8, 39, -1, -1, -1, 0, 0, -1, -1, -1},
+        {20, -1, 6, -1, -1, 10, 29, -1, -1, 28, -1, 14, -1, 38, -1, -1, 0, -1, -1, -1, 0, 0, -1, -1}, {-1, -1, 10, -1, 28, 20, -1, -1, 8, -1, 36, -1, 9, -1, 21, 45, -1, -1, -1, -1, -1, 0, 0, -1},
+        {35, 25, -1, 37, -1, 21, -1, -1, 5, -1, -1, 0, -1, 4, 20, -1, -1, -1, -1, -1, -1, -1, 0, 0}, {-1, 6, 6, -1, -1, -1, 4, -1, 14, 30, -1, 3, 36, -1, 14, -1, 1, -1, -1, -1, -1, -1, -1, 0}};
+      Code &c = code[1]; c.bytes = 192; c.start.push_back(0); for (int b = 0; b < 8; b++) for (int i = 0; i < 96; i++) { for (int q = 0; q < 24; q++) if (H[b][q] >= 0) c.edge.push_back(q * 96 + (i + H[b][q]) % 96); c.start.push_back(int(c.edge.size())); c.target.push_back(b == 4); } } sq.assign(9216, 0); for (int k = 0; k < 73728; k++) sq[size_t(k >> 3)] |= uint8_t(T.seq[size_t((5097 + k) % 32767)] << (7 - (k & 7)));
     // Bit order of the other two modulations: the same rule that gives the 64QAM table (tone s of the block sits at 5185 s mod 18432; one 768-entry order inside each codeword), taken out of that table.
     std::vector<int> ord(2304); { std::vector<int> at(110592); for (int w = 0; w < 48; w++) for (int j = 0; j < 2304; j++) at[T.gather[size_t(w) * 2304 + j]] = ((w + 20) % 48) * 2304 + j; for (int i = 0; i < 2304; i++) ord[i] = at[place(i, 6)] % 2304; }
     for (int m : {2, 4}) { auto &g = gat[m / 2 - 1]; g.resize(size_t(8 * m) * 2304); for (int w = 0; w < 8 * m; w++) for (int i = 0; i < 2304; i++) g[size_t(w) * 2304 + ord[i]] = place(w * 2304 + i, m); }
@@ -221,7 +227,7 @@ public:
   }
 
 private:
-  static constexpr int TAPS = AVTAPS, G = 16, EMAX = 7, VW = 16;
+  static constexpr int TAPS = AVTAPS, G = 16, EMAX = 10, VW = 16;
 public:
   cf *sink = nullptr;    // tests: 12 x 1536 equalised points of the last block
   int EQ = 2, ITER = 25; bool whole = false, twice = true;   // EQ: 9 = the whole block at once; 0 = quick, symbol by symbol; 1, 2 = thorough, that many rounds
@@ -229,14 +235,14 @@ public:
 private:
   static constexpr double FS = 22.4e6;
   const Tables &T; int K[NC], pos[2][ROWS][NP], dat[2][ROWS][ND]; float sg[2][ROWS][NP], scr[2][ROWS][ND]; int l_ = 0;   // l_: layout in use
-  float h[28][TAPS]; int sglo[NP]; float sgc[NP][9]; int mt;
+  float h[28][TAPS]; int sglo[NP]; float sgc[NP][9]; struct Code { std::vector<int> start, edge, target; int bytes = 0; } code[2];
   std::vector<cf> x[2]; struct Spec { alignas(64) float r[N], i[N]; }; std::vector<Spec> Y = std::vector<Spec>(20); int ny = 0;
   cf spec(int j, int k) const { return {Y[size_t(j)].r[k + N / 2], Y[size_t(j)].i[k + N / 2]}; }
   Fft4 fft;
   double carrier = 1e9;  // of the last good capture, in carrier steps
   int misses = 99, last_l = 1;
   int par = -1;   // active pilot comb of the row just equalised, -1 = both (one-antenna layout)
-  float nl[ND]; cf s[ND]; uint8_t hard[48][144]; std::vector<int> gat[2]; struct Rule { uint16_t b, r, k; }; std::array<Rule, 2304> rule[3]; std::vector<uint8_t> sq;   // sq: the scrambling sequence, packed
+  float nl[ND]; cf s[ND]; uint8_t hard[48][192]; std::vector<int> gat[2]; struct Rule { uint16_t b, r, k; }; std::array<Rule, 2304> rule[3]; std::vector<uint8_t> sq;   // sq: the scrambling sequence, packed
   std::vector<int8_t> F = std::vector<int8_t>(6 * 18432), Z = std::vector<int8_t>(2304 * 64 + 64); float soft = 0;   // F: soft bits by bit number and carrier; Z: the same with the pieces side by side; soft: their scale for this block
 
   static int place(int i, int m) { const int n = int(5185L * (i / m) % 18432); return (n / 1536 * 1536 + 1535 - n % 1536) * m + m - 1 - i % m; }
@@ -466,30 +472,32 @@ template <int M> static float slice1(float v) { constexpr float A = M == 6 ? 6.4
   // Layered normalised min-sum on 8-bit values, 16 codewords at a time.
   std::vector<b16> tot = std::vector<b16>(2304), msg;
   void ldpc(BlockResult &B) {
-    msg.resize(T.edge.size()); B.words = 0; const b16 zero = v_set(0), cap = v_set(MCAP); bool ok[48];
+    B.words = 0; const Code *Cp = &code[0]; const b16 zero = v_set(0), cap = v_set(MCAP); bool ok[48];
     const int M = B.bits, R_ = 2304 / M, P_ = 8 * M; for (int b = 0; b < M; b++) { int8_t *z = &Z[size_t(b) * size_t(R_) * 64]; const int8_t *f = &F[size_t(b) * 18432]; for (int k = 0; k < P_; k += 16) for (int q = 0; q < R_; q += 16) turn16(f + k * R_ + q, R_, z + q * 64 + k, 64); for (int q = 0; q < R_; q++) std::memcpy(z + q * 64 + P_, z + q * 64, 16); }
     const auto &ru = rule[M / 2 - 1]; for (int g = 0; g < 8 * B.bits; g += VW) {
       alignas(16) int8_t t16[16];
       b16 bad = zero; for (int pass = 0; pass < 2; pass++) {      // a second time with a smaller factor when it nearly came right: other mistakes get stuck
       for (int i = 0; i < 2304; i++) { const Rule &u = ru[size_t(i)]; int k = u.k + g; if (k >= P_) k -= P_; tot[i] = v_load(&Z[(size_t(u.b) * size_t(R_) + u.r) * 64 + size_t(k)]); }
+      if (g == 0 && pass == 0 && M == 6) { int open[2] = {}; for (int h = 0; h < 2; h++) { const Code &C = code[h]; const int m = int(C.target.size()); alignas(16) int8_t t8[16]; for (int c = 0; c < m; c += m / 96) { b16 p = C.target[size_t(c)] ? v_set(-1) : zero; for (int e = C.start[size_t(c)]; e < C.start[size_t(c) + 1]; e++) p = v_xor(p, tot[C.edge[size_t(e)]]); v_store(t8, p); for (int w = 0; w < VW; w++) open[h] += t8[w] < 0; } } B.high = open[1] < open[0]; Cp = &code[B.high]; }      // which code? the one with fewer open checks
+      const Code &C = *Cp; const int mt = int(C.target.size()); msg.resize(C.edge.size());
       std::fill(msg.begin(), msg.end(), zero); bool lost = false;
       for (int it = 0;; it++) {
         bad = zero;
-        for (int c = 0; c < mt; c++) { b16 p = T.target[c] ? v_set(-1) : zero, z = zero; for (int e = T.start[c]; e < T.start[c + 1]; e++) { const b16 t = tot[T.edge[e]]; p = v_xor(p, t); z = v_or(z, v_eq(t, zero)); } bad = v_or(bad, v_or(v_signs(p), z)); if ((c & 31) == 31 && v_all(bad)) break; }
+        for (int c = 0; c < mt; c++) { b16 p = C.target[c] ? v_set(-1) : zero, z = zero; for (int e = C.start[c]; e < C.start[c + 1]; e++) { const b16 t = tot[C.edge[e]]; p = v_xor(p, t); z = v_or(z, v_eq(t, zero)); } bad = v_or(bad, v_or(v_signs(p), z)); if ((c & 31) == 31 && v_all(bad)) break; }
         if (it == 6 && v_any(bad)) {      // hopeless? What came right in the end never had more than 7 % of its checks open here, noise has 27 %
-          int un[VW] = {}, k = 0, lo = 1 << 30; alignas(16) int8_t t8[16]; for (int c = 0; c < mt; c += 4, k++) { b16 p = T.target[c] ? v_set(-1) : zero; for (int e = T.start[c]; e < T.start[c + 1]; e++) p = v_xor(p, tot[T.edge[e]]); v_store(t8, p); for (int w = 0; w < VW; w++) un[w] += t8[w] < 0; }
-          lo = 0; for (int w = 0; w < VW; w++) lo = std::max(lo, un[w]); if (lo > k * 17 / 100) lost = true; }
+          int un[VW] = {}, k = 0, lo = 1 << 30; alignas(16) int8_t t8[16]; for (int c = 0; c < mt; c += 4, k++) { b16 p = C.target[c] ? v_set(-1) : zero; for (int e = C.start[c]; e < C.start[c + 1]; e++) p = v_xor(p, tot[C.edge[e]]); v_store(t8, p); for (int w = 0; w < VW; w++) un[w] += t8[w] < 0; }
+          lo = 0; for (int w = 0; w < VW; w++) lo = std::max(lo, un[w]); if (lo > k * (Cp == &code[1] ? 25 : 17) / 100) lost = true; }
         if (!v_any(bad) || it == ITER || lost) { ITs += it; ITn++; break; }
         for (int c = 0; c < mt; c++) {
-          const int a = T.start[c], n = T.start[c + 1] - a; b16 t[EMAX], ab[EMAX], m1 = v_set(127), m2 = m1, sg_ = T.target[c] ? v_set(-1) : zero;
-          for (int e = 0; e < n; e++) { t[e] = v_sub(tot[T.edge[a + e]], msg[a + e]); ab[e] = v_abs(t[e]); sg_ = v_xor(sg_, t[e]); m2 = v_min(m2, v_max(ab[e], m1)); m1 = v_min(m1, ab[e]); }
+          const int a = C.start[c], n = C.start[c + 1] - a; b16 t[EMAX], ab[EMAX], m1 = v_set(127), m2 = m1, sg_ = C.target[c] ? v_set(-1) : zero;
+          for (int e = 0; e < n; e++) { t[e] = v_sub(tot[C.edge[a + e]], msg[a + e]); ab[e] = v_abs(t[e]); sg_ = v_xor(sg_, t[e]); m2 = v_min(m2, v_max(ab[e], m1)); m1 = v_min(m1, ab[e]); }
           m1 = v_min(m1, cap); m2 = v_min(m2, cap); const b16 r1 = pass ? v_34(m1) : v_1316(m1), r2 = pass ? v_34(m2) : v_1316(m2);
-          for (int e = 0; e < n; e++) { const b16 nm = v_neg_if(v_xor(sg_, t[e]), v_sel(v_eq(v_min(ab[e], cap), m1), r2, r1)); msg[a + e] = nm; tot[T.edge[a + e]] = v_add(t[e], nm); }
+          for (int e = 0; e < n; e++) { const b16 nm = v_neg_if(v_xor(sg_, t[e]), v_sel(v_eq(v_min(ab[e], cap), m1), r2, r1)); msg[a + e] = nm; tot[C.edge[a + e]] = v_add(t[e], nm); }
         }
       }
       if (!v_any(bad) || lost || !twice) break; }
       alignas(16) int8_t bd[16]; v_store(bd, bad); for (int w = 0; w < VW; w++) { ok[g + w] = !bd[w]; B.words += !bd[w]; } if (v_any(bad)) return;      // one word missing: the block is lost, the others do not help
-      for (int i = 0; i < 144; i++) {     // the 1152 data bits, eight at a time; each 96 are turned by one
+      for (int i = 0; i < Cp->bytes; i++) {     // the 1152 (1536) data bits, eight at a time; each 96 are turned by one
         alignas(16) uint8_t o[16]; const int a = i / 12 * 96, c = i % 12 * 8;
 #ifdef __ARM_NEON
         uint8x16_t v = vdupq_n_u8(0); for (int k = 0; k < 8; k++) v = vsraq_n_u8(vshlq_n_u8(v, 1), vreinterpretq_u8_s8(tot[size_t(a + (c + k + 1) % 96)]), 7); vst1q_u8(o, v);
@@ -500,11 +508,11 @@ template <int M> static float slice1(float v) { constexpr float A = M == 6 ? 6.4
     }
   }
   void record(BlockResult &B) {
-    const int nw = 8 * B.bits, nr = nw / 2, turn = B.bits == 6 ? 28 : 0; std::vector<uint8_t> o(size_t(nr) * 288); for (int w = 0; w < nw; w++) { const uint8_t *h = hard[(w + turn) % nw], *q = &sq[size_t(w) * 144]; uint8_t *z = &o[size_t(w) * 144]; for (int i = 0; i < 144; i++) z[i] = h[i] ^ q[i]; }
-    for (int r = 1; r < nr; r++) if (std::memcmp(&o[0], &o[size_t(r) * 288], 8)) return;
+    const int nw = 8 * B.bits, nr = nw / 2, turn = B.bits == 6 ? 28 : 0; const int W = code[B.high].bytes, V = 2 * W; std::vector<uint8_t> o(size_t(nr * V)); for (int w = 0; w < nw; w++) { const uint8_t *h = hard[(w + turn) % nw], *q = &sq[size_t(w * W)]; uint8_t *z = &o[size_t(w * W)]; for (int i = 0; i < W; i++) z[i] = h[i] ^ q[i]; }
+    for (int r = 1; r < nr; r++) if (std::memcmp(&o[0], &o[size_t(r * V)], 8)) return;
     if (o[7] != 0x5a) return;
     const int len = o[1] << 8 | o[2]; const size_t off = ((uint32_t(o[3]) << 24 | o[4] << 16 | o[5] << 8 | o[6]) / 32);
-    std::vector<uint8_t> d; d.reserve(6720); for (int r = 0; r < nr; r++) d.insert(d.end(), &o[size_t(r) * 288 + 8], &o[size_t(r) * 288] + 288);
+    std::vector<uint8_t> d; d.reserve(9024); for (int r = 0; r < nr; r++) d.insert(d.end(), &o[size_t(r * V) + 8], &o[size_t(r * V)] + V);
     if (off + len > d.size()) return;
     for (size_t i = off + len; i < d.size(); i++) if (d[i]) return;
     B.rec.seq = o[0]; B.rec.len = len; B.rec.data.assign(d.begin() + off, d.begin() + off + len); B.rec.user.assign(d.begin(), d.begin() + off); B.ok = true;

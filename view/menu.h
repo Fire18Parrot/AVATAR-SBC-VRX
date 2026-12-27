@@ -22,7 +22,7 @@ int ui_init(const char *dir);                                                   
 int ui_key(int key, const Stat *s, int *arg);                                           // returns a command
 int ui_open(void);
 void ui_draw(cairo_t *c, int W, int H, const Stat *s);
-int ui_rate(void); int ui_power(void);                                                  // step of the video (0 automatic, 2 .. 4), transmit power in dBm
+int ui_rate(void); int ui_power(void);                                                  // step of the video (0 automatic, 2 .. 5), transmit power in dBm
 int ui_loss(void); int ui_gain(void);                                                   // settings of the tests: per mille, gain entry (0 automatic)
 typedef struct { int n; unsigned key; unsigned short cell[60 * 22]; } OsdBuf;           // what a buffer shows now
 int osd_draw(cairo_surface_t *to, OsdBuf *b, int W, int H, const unsigned short *cells, int cols, int rows, int blinkoff);   // returns the number of cells drawn

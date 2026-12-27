@@ -1,7 +1,7 @@
 // Shared memory between the receiver (rx) and the screen program (view): /dev/shm/avrx. Plain values, each written by one side only.
 #pragma once
 #include <stdint.h>
-#define SHARED_MAGIC 0x41565234
+#define SHARED_MAGIC 0x41565235
 typedef struct {
   uint32_t magic; volatile uint32_t beat;                      // beat: rx counts up once per second
   // rx -> screen, values of the last second
@@ -14,7 +14,7 @@ typedef struct {
   // screen -> rx: tests
   volatile int32_t want_gain;                                  // 0 automatic, else entry
   volatile int32_t want_loss;                                  // drop this many of 1000 good blocks
-  volatile int32_t want_rate, want_power;                      // step of the video: 0 automatic, 2 QPSK, 3 16QAM, 4 64QAM, 5 64QAM with the 2/3 code; our own transmit power in dBm, 0 .. 11
+  volatile int32_t want_rate, want_power;                      // step of the video: 0 automatic, 2 QPSK, 3 16QAM, 4 64QAM, 5 64QAM with the 2/3 code; our own transmit power in dBm, 0 .. 15
   int32_t rate, viewers; float snr;                            // rx -> screen: step asked for, players on the network stream, signal / noise at the pilots (dB)
   volatile int32_t want_redial;                                // counts up: call the VTX again
   // recordings: rx writes and plays them (/root/vrx/rec)
@@ -24,4 +24,6 @@ typedef struct {
   volatile int32_t rec, rec_s, rec_bad, play, play_s, play_len; // state: running, seconds, disk full or no picture
   // binding: the menu counts want_bind up (start, or stop while it runs); rx reports. bind: 0 nothing yet, 1 running, 2 done, 3 failed; bind_step: a..e (avatar/bindflow.h)
   volatile int32_t want_bind, bind, bind_step; volatile uint32_t vtx_id; char bind_note[24];
+  // settings of the VTX: 0 leave as it is, else power value (+ 4 = dBm: 10, 19, 21, 23, 24); standby 1 = low power until armed, 2 = full power at once. vtx_set: 0 nothing sent, 1 sending, 2 the VTX confirmed, 3 no answer
+  volatile int32_t want_vtx_power, want_vtx_standby, vtx_set;
 } Shared;

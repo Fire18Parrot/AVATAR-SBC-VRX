@@ -22,7 +22,7 @@ void *cdc_malloc(int n, const char *f, int l) { return malloc(n == 64 ? 0x6200 :
 static uint64_t us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000ull + t.tv_nsec / 1000; }
 static VideoDecoder *D; static struct ScMemOpsS *mem;
 // ---- screen
-static int kfd = -1; static uint32_t conn, crtc, plane, W, Hh; static int hz; static double period = 16667;   /* us between two pictures of the screen */ static struct { int id; uint32_t fb; } fbs[40]; static int nfb;
+static int kfd = -1; static uint32_t conn, conn_type, crtc, plane, W, Hh; static int hz; static double period = 16667;   /* us between two pictures of the screen */ static struct { int id; uint32_t fb; } fbs[40]; static int nfb;
 static int screen(void) { // finds a connected monitor and switches it on
   if (kfd < 0) { kfd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC); if (kfd < 0) return 0; drmSetClientCap(kfd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1); drmSetMaster(kfd); }
   drmModeRes *r = drmModeGetResources(kfd); if (!r) return 0; int ok = 0;
@@ -34,7 +34,7 @@ static int screen(void) { // finds a connected monitor and switches it on
       for (int k = 0; k < r->count_crtcs && !ok; k++) if (mask & 1u << k) { struct drm_mode_create_dumb d = {.width = m.hdisplay, .height = m.vdisplay, .bpp = 32}; uint32_t fb = 0, id = c->connector_id; // black background
         if (drmIoctl(kfd, DRM_IOCTL_MODE_CREATE_DUMB, &d)) { printf("view: no background: %s\n", strerror(errno)); break; }
         if (drmModeAddFB(kfd, m.hdisplay, m.vdisplay, 24, 32, d.pitch, d.handle, &fb) || drmModeSetCrtc(kfd, r->crtcs[k], fb, 0, 0, &id, 1, &m)) { printf("view: output does not switch on: %s\n", strerror(errno)); continue; }
-        crtc = r->crtcs[k]; conn = id; W = m.hdisplay; Hh = m.vdisplay; hz = m.vrefresh; if (m.clock) period = 1e3 * m.htotal * m.vtotal / m.clock;
+        crtc = r->crtcs[k]; conn = id; conn_type = c->connector_type; W = m.hdisplay; Hh = m.vdisplay; hz = m.vrefresh; if (m.clock) period = 1e3 * m.htotal * m.vtotal / m.clock;
         drmModeRes *q = r; drmModePlaneRes *p = drmModeGetPlaneResources(kfd); for (uint32_t j = 0; p && j < p->count_planes && !ok; j++) { drmModePlane *a = drmModeGetPlane(kfd, p->planes[j]); if (!a) continue;
           if (a->possible_crtcs & 1u << k && !a->fb_id) for (uint32_t f = 0; f < a->count_formats; f++) if (a->formats[f] == DRM_FORMAT_NV12) { plane = a->plane_id; ok = 1; break; } drmModeFreePlane(a); }
         (void)q; if (p) drmModeFreePlaneResources(p); printf("view: screen %dx%d, %d Hz, crtc %u plane %u%s\n", W, Hh, hz, crtc, plane, ok ? "" : ": NO PLANE FOR NV12"); fflush(stdout); } }

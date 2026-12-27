@@ -20,7 +20,7 @@ This is a first public version from a desk, tested with one board and one VTX. *
 | About 20 ms from the radio burst to the display output | The display's own delay is not measured |
 | Picture comes back by itself after the VTX was off (tested once) | |
 | Up to 8, 16 or 24 Mbit/s of video ("10, 20, 30 Mbps" in the menu), chosen by signal quality or by hand | The highest needs a strong signal. The VTX gives no more in a 20 MHz channel; [40 MHz does not work yet](docs/RESEARCH.md) |
-| Transmit power in the menu, 1 to 13 mW | Not measured with an instrument |
+| Transmit power in the menu, 1 to 32 mW, and the VTX's own power and standby. What is allowed depends on where you live | Not measured with an instrument; the VTX settings and the two highest steps are untested |
 | The video over the USB network too: `http://10.55.0.1:8080` | |
 | Menu, overlay, OSD test picture, recording and playback | OSD from a real flight controller is untested here |
 | The board's LED shows [what the receiver is doing](docs/HARDWARE.md#status-led) | |

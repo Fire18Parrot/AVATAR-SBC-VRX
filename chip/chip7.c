@@ -44,7 +44,7 @@ static void beacon(void) {                    // called at least every 20 us
   if (g.rx != g.tx && !g.on) {
     const u32 t = TX(g.tx % NTX), n = R(t + 0x108), rate = R(t + 0x10c); want = R(t + 0x104); u32 i; for (i = 0; i < 64; i++) R(t + 4 * i) = 0;
     R(t) = 0xcafebabe; R(t + 12) = t + 0x60; R(t + 24) = n + 4; R(t + 36) = t + 0x80; R(t + 0x60) = 0xcafefade; R(t + 0x68) = t + 0x110; R(t + 0x6c) = t + 0x110 + n - 1;
-    R(t + 0x80) = 0xbadcab1e; R(t + 0x84) = 2; R(t + 0x88) = 1; R(t + 0x90) = 0xffff0101; for (i = 0; i < 4; i++) R(t + 0x94 + 4 * i) = rate; { u32 p = want >> 11 & 15; if (p > 11) p = 11; for (i = 0; i < 4; i++) R(t + 0xa4 + 4 * i) = p * 0x101; }   // power in dBm (what the firmware writes there itself), 0 .. 11: with a 3 dBi antenna 25 mW EIRP at most
+    R(t + 0x80) = 0xbadcab1e; R(t + 0x84) = 2; R(t + 0x88) = 1; R(t + 0x90) = 0xffff0101; for (i = 0; i < 4; i++) R(t + 0x94 + 4 * i) = rate; { u32 p = want >> 11 & 15; for (i = 0; i < 4; i++) R(t + 0xa4 + 4 * i) = p * 0x101; }   // power in dBm (what the firmware writes there itself), 0 .. 15: 15 is what the chip maker allows for this kind of packet (MCS7, 5 GHz)
     R(0x403281a8) = t; __asm__ volatile("dsb"); while ((int)(CY - g.next) < 0) ;
     g.d1 = CY - g.next; R(0x40328180) = 0x1000; g.kick = CY; g.d2 = g.kick - g.next; g.on = 1; g.tx++; g.sent++;
   } else { g.miss++; while ((int)(CY - g.next) < 0) ; if (g.rx == g.tx && g.miss > 100) g.armed = g.miss = 0; }

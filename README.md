@@ -2,14 +2,14 @@
 
 **A Radxa Cubie A7Z as a stand-alone receiver for Walksnail Avatar video.** The Wi-Fi chip on the board does the radio. No USB adapter, no phone, no PC. The picture comes out of USB-C with a menu, an overlay and the flight controller's OSD on top.
 
-[Website](https://fire18parrot.github.io/AVATAR-SBC-VRX/) | [SD card image (test version)](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.2.0-test3) | [How the radio works](docs/RESEARCH.md) | [Build it](docs/BUILD.md) | [Buttons, fan and case](docs/HARDWARE.md) | Sister project: [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) for Android and Linux PCs
+[Website](https://fire18parrot.github.io/AVATAR-SBC-VRX/) | [SD card image (test version)](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.3.0-test4) | [How the radio works](docs/RESEARCH.md) | [Build it](docs/BUILD.md) | [Buttons, fan and case](docs/HARDWARE.md) | Sister project: [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF) for Android and Linux PCs
 
 ![The menu over a painted landscape](docs/img/ui-status.webp)
 
 *The menu as the program draws it. The landscape is painted and the values are examples.*
 
 ## Where it stands
-This is a first public version from a desk, tested with one board and one VTX. **It is not ready for flying.** There is an [SD card image to try](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.2.0-test3); it has not been started from a flashed card yet.
+This is a first public version from a desk, tested with one board and one VTX. **It is not ready for flying.** There is an [SD card image to try](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.3.0-test4); it has not been started from a flashed card yet.
 
 | Works | Not yet |
 |---|---|

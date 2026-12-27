@@ -50,7 +50,7 @@ The board's green LED shows what the receiver is doing:
 Starting, searching, weak and steady were seen in operation; the other patterns were only played on the LED. It needs image 0.1.1 or newer.
 
 ## Fan
-25 x 25 x 7 mm, 5 V, screw holes 20 mm apart (the usual spacing for this size; measure yours). The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
+25 x 25 x 7 mm, 5 V, screw holes 20 mm apart (the usual spacing for this size; measure yours). The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first. Our board now has a small fan; we have not checked how it is connected or whether the system controls it.
 
 ## Case
 ![Closed](img/case-hero.webp)

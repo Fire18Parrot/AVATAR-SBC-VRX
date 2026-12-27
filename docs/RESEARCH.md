@@ -115,7 +115,7 @@ It was still warming very slowly at the end. A later run of 43 minutes on the op
 | 100 s | 402 | 74 °C |
 | 3 min | 323 | 77 °C |
 
-Version 0.2.0 ran 48 minutes on the open desk without a restart, at 60 °C or less.
+Version 0.2.0 ran 48 minutes on the open desk without a restart, at 60 °C or less. The board has a small fan now, and we did not note whether it was already fitted for that run, so do not compare this with the table above.
 
 The kernel slows the processor down from 60 °C on. Moving that point to 80 °C gained about a minute, with the chip at 91 to 94 °C: not worth it. The answer was the lighter decoder. In a closed case it will still need the fan.
 

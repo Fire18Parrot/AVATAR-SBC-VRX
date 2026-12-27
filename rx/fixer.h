@@ -63,6 +63,7 @@ public:
     else buf_.erase(buf_.begin(), buf_.begin() + long(a));
   }
   void flush() { finish(); }
+  void lost() { cut(); finish(); need_key_ = true; held_ = 0; cur_ = -1; last_ = -9; resync++; }   // a long gap: nothing before it belongs to what follows, and the reference is gone
 
 private:
   static constexpr size_t npos = size_t(-1);

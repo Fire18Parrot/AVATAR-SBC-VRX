@@ -27,7 +27,7 @@
   <div>
     <h1>A small board becomes an Avatar receiver</h1>
     <p>The Radxa Cubie A7Z receives Walksnail Avatar video with the Wi-Fi chip it already has. No adapter, phone or PC. The picture comes out of USB-C, ready for goggles with a video input.</p>
-    <p class="get"><a class="button" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.1.1-test2">Get the SD card image</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX">Get the source code</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/tree/main/case">Get the case files</a></p>
+    <p class="get"><a class="button" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.2.0-test3">Get the SD card image</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX">Get the source code</a><a class="button second" href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/tree/main/case">Get the case files</a></p>
     <p class="note">Free. It runs on our desk, not in the air yet. The image is a test version that nobody has started from a flashed card so far.</p>
   </div>
   <img src="img/case-hero.webp" alt="Drawing of the receiver’s case: a dark box with a round fan grille and an antenna socket, hanging from a light holder" width="1200" height="1244">
@@ -48,8 +48,8 @@
   <ol class="chain">
     <li><h3>Call</h3><p>The VTX sends only while it hears goggles. A Wi-Fi packet, calculated so that its waveform holds the goggles’ beacon, goes out every 7.163 ms.</p></li>
     <li><h3>Record</h3><p>Our own program inside the Wi-Fi chip turns its factory test recorder into a radio: 20 million samples a second, in step with the VTX.</p></li>
-    <li><h3>Decode</h3><p>All eight processor cores turn the samples into H.265 video and repair what got lost: up to 558 radio blocks a second.</p></li>
-    <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 52 ms after the radio burst the picture leaves for the display.</p></li>
+    <li><h3>Decode</h3><p>The processor’s two fast cores, with help from the six slow ones, turn the samples into H.265 video and repair what got lost: up to 558 radio blocks a second.</p></li>
+    <li><h3>Show</h3><p>The board’s video hardware needs 2 ms per picture. About 20 ms after the radio burst the picture leaves for the display.</p></li>
   </ol>
   <p>The whole story, with registers, timing and everything that crashed, is in the <a href="https://github.com/Fire18Parrot/AVATAR-SBC-VRX/blob/main/docs/RESEARCH.md">research notes</a>.</p>
 </section>
@@ -89,9 +89,9 @@
 
 <section class="state" id="state">
   <div><h2>Works on the desk</h2>
-    <ul><li>Reception on 5839 MHz</li><li>About 100 pictures a second at 720p, decoded in hardware</li><li>1080p output at 60 Hz over USB-C</li><li>Menu, overlay, recording and playback</li><li>Automatic gain</li><li>Status LED: searching, weak signal, good video</li><li>The picture comes back after the VTX was off</li><li>Binding, with the VTX’s bind button</li></ul></div>
+    <ul><li>Reception on 5839 MHz</li><li>About 100 pictures a second at 720p, decoded in hardware</li><li>1080p output at 60 Hz over USB-C</li><li>Menu, overlay, recording and playback</li><li>Video at 10, 20 or 30 Mbit/s, chosen by signal quality or in the menu</li><li>The same video over the USB network, for a PC</li><li>Automatic gain, and transmit power in the menu (1 to 13 mW)</li><li>Status LED: searching, weak signal, good video</li><li>The picture comes back after the VTX was off</li><li>Binding, with the VTX’s bind button</li></ul></div>
   <div><h2>Still open</h2>
-    <ul><li>Other channels, and more than one kind of VTX</li><li>Runs over 43 minutes</li><li>The HDMI connector, real buttons, and OSD from a flight controller</li><li>Range in flight and output power</li><li>Starting the SD card image from a flashed card</li></ul></div>
+    <ul><li>Other channels, and more than one kind of VTX</li><li>Runs over 48 minutes</li><li>The HDMI connector, real buttons, and OSD from a flight controller</li><li>Range in flight and output power</li><li>Starting the SD card image from a flashed card</li></ul></div>
 </section>
 
 <section class="warn" aria-labelledby="warnh">

@@ -59,6 +59,8 @@ public:
     // The suffix SEI (type 40) follows the last slice of every picture; a slice is only taken when the next start code is there (a cut slice makes the
     // board's video engine read past its data and hang). A record that is not full and ends with that SEI finishes the picture at once. Only that one: parameter sets may go on in the next record, and a cut one spoils the next key picture and crashes the engine.
     const int lt = buf_.size() - a >= 6 ? buf_[a + 3] >> 1 : 1;
+    // The VTX's SEI is always 22 bytes (type 5, 17 bytes, end mark): when all are there nothing has to be waited for, however the record goes on.
+    if (lt == 40 && buf_.size() - a >= 25 && buf_[a + 5] == 5 && buf_[a + 6] == 17 && buf_[a + 24] == 0x80 && !std::memcmp(&buf_[a + 3], "\x50\x01", 2)) { const Bytes x(&buf_[a + 3], &buf_[a + 3] + 22); buf_.erase(buf_.begin(), buf_.begin() + long(a) + 25); nal(x.data(), 22); return; }
     if (!full && lt == 40) { nal(&buf_[a + 3], buf_.size() - a - 3); buf_.clear(); }
     else buf_.erase(buf_.begin(), buf_.begin() + long(a));
   }

@@ -23,7 +23,7 @@ Everything runs as root from `/root`.
 
 | From | To |
 |---|---|
-| `board/*`, `chip/chip.py`, `chip/chip4.bin`, `driver/*`, `rx/rx`, `rx/tables.bin` | `/root/` |
+| `board/*`, `chip/chip.py`, `chip/chip7.bin`, `driver/*`, `rx/rx`, `rx/tables.bin` | `/root/` |
 | `view/`, with `shared.h` one level above it | `/root/hw/`, `/root/shared.h` |
 | `view/fonts`, `view/osd` | `/root/vrx/fonts`, `/root/vrx/osd` |
 

@@ -1,5 +1,5 @@
-# start4.py : puts chip4 into the chip and starts it (then run rx)
-exec(open("/root/chip.py").read()); load("/root/chip4.bin")
+# start7.py : puts chip7 into the chip and starts it (then run rx)
+exec(open("/root/chip.py").read()); load("/root/chip7.bin")
 w32(0x40330800,0x10000001); time.sleep(.02)
 for a,v in ((0x4032020c,0x0002f001),(0x4033b3ac,0x1a314314),(0x4033b3d4,0x1a314014)): w32(a,v)
 print("watchdog load/value/control", [hex(r32(0x40104000+4*k)) for k in range(3)])

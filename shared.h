@@ -1,7 +1,7 @@
 // Shared memory between the receiver (rx) and the screen program (view): /dev/shm/avrx. Plain values, each written by one side only.
 #pragma once
 #include <stdint.h>
-#define SHARED_MAGIC 0x41565233
+#define SHARED_MAGIC 0x41565234
 typedef struct {
   uint32_t magic; volatile uint32_t beat;                      // beat: rx counts up once per second
   // rx -> screen, values of the last second
@@ -14,6 +14,8 @@ typedef struct {
   // screen -> rx: tests
   volatile int32_t want_gain;                                  // 0 automatic, else entry
   volatile int32_t want_loss;                                  // drop this many of 1000 good blocks
+  volatile int32_t want_rate, want_power;                      // step of the video: 0 automatic, 2 QPSK, 3 16QAM, 4 64QAM; our own transmit power in dBm, 0 .. 11
+  int32_t rate, viewers; float snr;                            // rx -> screen: step asked for, players on the network stream, signal / noise at the pilots (dB)
   volatile int32_t want_redial;                                // counts up: call the VTX again
   // recordings: rx writes and plays them (/root/vrx/rec)
   volatile int32_t tz;                                         // seconds to add to UTC: rx has no time zone data

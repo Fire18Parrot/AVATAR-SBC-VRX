@@ -27,7 +27,8 @@ The chip has a recorder meant for factory tests. The normal firmware contains it
 - [M] **Use an early source.** The receiver's own data (`44f10010`) is altered by the Wi-Fi receiver: 0 of 14 video blocks readable. From the ADC side: 29 of 49 at the first try.
 - [M] **Gapless:** in `0x40342004`, bit `0x100` gives the lower half of the ring to the recorder and `0x200` the upper half. With `0x261` the processor may read the lower half while the upper one records, with `0x161` the other way round. Reading a half that is being recorded can bring the whole board down.
 - [M] **Out over USB:** 16 bits per sample are packed in 535 us per half of 819 us and sent with the chip's own USB controller (DWC2 at `0x40200000`, descriptor DMA). 20 MS/s x 16 bits = 40 MB/s; the link carries 44.9.
-- [M] **Spikes:** at 20 MS/s the recorder keeps every fourth value. One of three possible starting moments (the 240 MHz counter modulo 3) gives full-scale spikes in about 75 % of the recordings, the others never. Which one changes with every chip reset. `chip4.c` looks for spikes, remembers the bad place and starts again.
+- [M] **Spikes:** at 20 MS/s the recorder keeps every fourth value. One of three possible starting moments (the 240 MHz counter modulo 3) gives full-scale spikes in about 75 % of the recordings, the others never. Which one changes with every chip reset. `chip7.c` remembers the bad places and avoids them. The place read from the counter is wrong once in about 500 starts, though, and then the whole burst is lost: 10 to 60 pictures. So the program also looks at samples 800 to 1400 of every recording and starts again at once if it finds spikes; the burst comes later. (The processor sees that half only while it is handed over, `0x261`; what the recorder writes meanwhile is lost.) Before: 8 to 10 lost bursts in 40 s. After: about one in 35 s in a short test; those that remain mostly have spikes that begin in the middle. Removing the spikes in software does not help, the samples between them are wrong too.
+- [M] **Two sampling moments:** in about half of the bursts some samples are taken 6.25 ns late, in the pattern `frac(84 n / 125 + p) < w`. That costs up to 7 dB of signal quality. The video leaves about 1 MHz of the 20 MHz empty, and the fault moves copies of the video into that gap, so `p` and `w` can be read off without knowing the data. `rx/retime8.h` moves the samples back. Corrected blocks read 0.7 dB worse than clean ones.
 
 ## 3. Calling the VTX
 The VTX sends only while it hears goggles. As in [AVATAR-OPENRF](https://github.com/Fire18Parrot/AVATAR-OPENRF), the call is a Wi-Fi packet (17,813 bytes, 40 MHz, MCS 7, short guard) whose waveform contains the goggles' beacon.
@@ -35,23 +36,26 @@ The VTX sends only while it hears goggles. As in [AVATAR-OPENRF](https://github.
 - [M] Packet descriptor magic `cafebabe`, rate table `badcab1e`, start with the address in `0x403281a8` and `0x1000` in `0x40328180`.
 - [M] The scrambler must start from a known seed: `0x40330854` = `0x8f`.
 - [M] Period: 7163.055 us = 1,719,133 cycles.
-- [M] The chip's channel-busy check and random waiting delay the packet by up to 2 ms. `chip4.c` and `board/start4.py` turn both off, so **this receiver does not listen before it sends.** Know what that means where you live.
+- [M] The chip's channel-busy check and random waiting delay the packet by up to 2 ms. `chip7.c` and `board/start7.py` turn both off, so **this receiver does not listen before it sends.** Know what that means where you live.
 - [M] The recorder pauses for about 1 ms while the chip sends, so it is restarted after each beacon: 7 halves (5.7 ms), with the VTX's burst always in the same place.
+- [M] **Transmit power:** the power word in the packet's rate table is in dBm. The menu offers 1, 2, 3, 6 and 13 mW (0 to 11 dBm) at the antenna socket; the chip program refuses more than 11 dBm. The VTX reports its own receive gain, and that falls by 12 steps when we go from 0 to 11 dBm, so the power really arrives. On the desk its signal quality did not change. What it does for range is not measured.
 
 ## 4. Gain
-- [M] The automatic gain jumps within a burst and spoils it. `chip4.c` writes one entry of the firmware's 5 GHz gain table into all places, so that the gain is fixed.
+- [M] The automatic gain jumps within a burst and spoils it. `chip7.c` writes one entry of the firmware's 5 GHz gain table into all places, so that the gain is fixed.
 - [M] The wanted entry travels in the header of every beacon (`entry | shift << 8 | 0x10000`) and is applied while the recorder stands still. A separate message for it hung the chip.
-- [M] The receiver takes the median level of 12 bursts and keeps it at 9 to 28 of 127. Over 50 s: 24,852 good blocks with automatic gain, 18,854 with a fixed one (one run each).
+- [M] The receiver takes the median level of 12 bursts and keeps it at 16 to 42 of 127 (the numbers that follow are from an earlier version with 9 to 28). Over 50 s: 24,852 good blocks with automatic gain, 18,854 with a fixed one (one run each).
 
 ## 5. Decoding on eight small cores
-139.6 bursts a second with 4 blocks each make 558 blocks a second. All eight cores decode.
+139.6 bursts a second with 4 blocks each make 558 blocks a second. All eight cores can decode; the two fast ones do most of it.
 
 | | one A76 core | one A55 core |
 |---|---|---|
 | decoder of the phone app, both receive paths | 30.8 ms | 94 ms |
 | first version for this board, at full clock | 3.9 ms | 12.9 ms |
 | the same at 1.2 GHz | 6.0 ms | 18.7 ms |
-| now, at 1.2 GHz | 2.6 ms | 8.8 ms |
+| 0.1.1, at 1.2 GHz | 2.6 ms | 8.8 ms |
+| 0.2.0 (whole-block equaliser), 16QAM | 2.8 ms | 8.9 ms |
+| 0.2.0, 64QAM | 3.4 ms | 11.0 ms |
 
 What helped: no NaN checks in complex products (`-ffast-math`), one receive path, a shorter resampling filter, folding the prefix search, remembering the row, and a simple equaliser first with the thorough one only after a failure. 
 
@@ -60,6 +64,17 @@ The second round, on a recording of 60 bursts, with identical output data [M]:
 - **Resample with 8-bit dot products** (`sdot`), the frequency shift inside the taps, four groups at once: 5.8 to 1.6 ms on an A55. The rounding error is at -35 dB.
 - Radix-4 FFT with real and imaginary parts apart, one table for the carrier error; an equaliser on the full carrier grid; a closed formula for QPSK soft bits.
 - With noise added until most blocks fail, the new version reads as many blocks as the old one or slightly more (199 against 197, 152 against 149, 78 against 76 of 240).
+
+The third round (0.2.0) was about weak signals and higher rates [M]:
+- **One equaliser for the whole block.** The channel is estimated from the pilots of all 12 symbols together. The phase step per symbol, the drift of the clock and the strength of each symbol are measured first; the VTX's strength can jump by 4 dB within a burst.
+- **The VTX's amplifier bends the signal.** The inverse, `x (1 + a|x|^2 + b|x|^4)`, is applied before demodulation.
+- Better factors in the error correction, and a second try at the measured start of the burst, which can lie up to 6500 samples early.
+- Needed signal to noise ratio in 20 MHz for nearly all blocks, from recordings with noise added: **QPSK 2.5 dB, 16QAM 8.5 dB, 64QAM 16 dB.** In the same test the earlier version (first try only) read no QPSK block at 5 dB.
+- No false data: nothing accepted in 114,000 blocks of noise. Of deliberately damaged bursts 421 blocks were accepted, and every one was identical to the undamaged data.
+
+**Rate control.** The receiver asks the VTX for QPSK, 16QAM or 64QAM (about 10, 20 or 30 Mbit/s) by the signal quality of the pilots, and steps down at once on heavy losses, or after 5 s of small ones. In a 48-minute run it went to 64QAM too early: 1.5 % of the blocks were lost there and 4 % of the pictures were missing. With higher limits, 20 minutes at 16QAM: 0.5 % of the pictures missing, no step changes. With a better antenna (reading 19.3) it chose 64QAM by itself, and 508 s at 64QAM gave 557.8 of 558 blocks per second, 0.2 % of the pictures missing and 23 Mbit/s of video. 64QAM ran live at 550 to 560 of 558 blocks per second (26 Mbit/s of video) at close range. The VTX's next two steps (MCS 5 and 6) use another code that we cannot read yet: a gap in our decoder, not in the chip. A 40 MHz channel needs twice the samples. With 16 bits per sample they do not fit through the chip's USB link (80 of 45 MB/s). Sending fewer bits per sample might get around that; it would also double the decoding work. Not tried. So about 30 Mbit/s is the end of the present software, not a proven limit of the board.
+
+**Who decodes what.** Blocks of a burst arrive 1.2 ms apart. If every core takes the next block, the last one often lands on a slow core. Now the fast cores always take the oldest block, and a slow one helps only when three are waiting or one has waited for 4 ms: 6 ms less delay, and the board runs 2 to 3 K cooler.
 
 - The crystal sits elsewhere after each power-up (20.8 kHz, then 47.5 kHz), so the search for the carrier must be wide until the first good block. A lock on the wrong step looks healthy (sync, good error values) and yields nothing. [M]
 
@@ -72,10 +87,13 @@ The second round, on a recording of 60 bursts, with identical output data [M]:
 - If it hangs all the same, `view` ends after 1.2 s, `rx` reloads the driver and starts it again.
 - [M] The engine's driver does not give memory back when a program is killed with `kill -9` (17 MB each time).
 - [M] This VTX sends a key picture (NAL type 19) about every 17 pictures.
-- [M] From the radio burst to the end of the plane change: 51 to 57 ms with the present decoder (60 to 107 before); the display's own delay is not included.
+- [M] **The engine waits for the start of the next picture** before it gives one out. An access unit delimiter (`00000001 460150`) sent right after each picture, and asking again for up to 9 ms, brought its delay from 18.4 to 3.0 ms.
+- [M] The VTX sends 100 pictures a second, the screen shows 60. `view` takes the newest picture 4.5 ms before each refresh.
+- [M] From the radio burst to the end of the plane change: **20 ms** (0.1.1: 51 to 57, the first version 60 to 107); the display's own delay, and the VTX's, are not included.
+- [M] The same video goes out over the USB network: `http://10.55.0.1:8080/live.ts` (MPEG-TS) and `/live.h265`. 1192 pictures in 11.9 s, and the picture on the board's own screen is not disturbed.
 
 ## 7. What brings the board down
-- A chip program that sends samples nobody reads floods the vendor's driver, and the board hangs. Open `/dev/aicraw` first. `chip4.c` goes quiet 1 s after the last beacon from the host.
+- A chip program that sends samples nobody reads floods the vendor's driver, and the board hangs. Open `/dev/aicraw` first. `chip7.c` goes quiet 1 s after the last beacon from the host.
 - The vendor's driver crashes when a normal Wi-Fi packet arrives while the interface is being set up. The patch throws received packets away (`wifirx=1` brings them back).
 - After a crash the board may come up in FEL mode (it does not find the SD card) and needs its plug pulled.
 - Twice the board died about 6 s after a fast chip reset at full clock. With slow steps and a 1.2 GHz limit (`board/stepstart.sh`) it went through 3 of 3 times. Cause open: supply or driver.
@@ -83,7 +101,7 @@ The second round, on a recording of 60 bursts, with identical output data [M]:
 ## 8. Heat
 With a small heat sink and no fan, at a 1.2 GHz limit [M]:
 
-| present decoder, after | blocks per second (of 558) | processor load | temperature |
+| version 0.1.1, after | blocks per second (of 558) | processor load | temperature |
 |---|---|---|---|
 | 10 s | 552 | 56 % | 50 °C |
 | 2 min | 547 | 55 % | 60 °C |
@@ -96,6 +114,8 @@ It was still warming very slowly at the end. A later run of 43 minutes on the op
 | the start | 525-548 | 56-65 °C |
 | 100 s | 402 | 74 °C |
 | 3 min | 323 | 77 °C |
+
+Version 0.2.0 ran 48 minutes on the open desk without a restart, at 60 °C or less.
 
 The kernel slows the processor down from 60 °C on. Moving that point to 80 °C gained about a minute, with the chip at 91 to 94 °C: not worth it. The answer was the lighter decoder. In a closed case it will still need the fan.
 
@@ -110,4 +130,4 @@ With the VTX's bind button pressed, the VTX reports bind mode, restarts in the m
 [M] Tested once, by switching the VTX off and on during a run. There were 20 s without a readable block, including the VTX's own start. The receiver pauses its calls and begins again every 4 s. About 3 s after the VTX's signal was back, video ran at the full rate again.
 
 ## 11. Open
-Runs over 43 minutes, other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.
+Other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).

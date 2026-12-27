@@ -38,7 +38,7 @@ The VTX sends only while it hears goggles. As in [AVATAR-OPENRF](https://github.
 - [M] Period: 7163.055 us = 1,719,133 cycles.
 - [M] The chip's channel-busy check and random waiting delay the packet by up to 2 ms. `chip7.c` and `board/start7.py` turn both off, so **this receiver does not listen before it sends.** Know what that means where you live.
 - [M] The recorder pauses for about 1 ms while the chip sends, so it is restarted after each beacon: 7 halves (5.7 ms), with the VTX's burst always in the same place.
-- [M] **Transmit power:** the power word in the packet's rate table is in dBm. The menu offers 1, 2, 3, 6, 13, 25 and 32 mW (0 to 15 dBm) at the antenna socket, set to 6 mW. 15 dBm is what the chip maker's own table allows for this kind of packet. 14 and 15 dBm are not tested yet. The VTX reports its own receive gain, and that falls by 12 steps when we go from 0 to 11 dBm, so the power really arrives. On the desk its signal quality did not change. What it does for range is not measured.
+- [M] **Transmit power:** the power word in the packet's rate table is in dBm. The menu offers 1, 2, 3, 6, 13, 25 and 32 mW (0 to 15 dBm) at the antenna socket, set to 6 mW. 15 dBm is what the chip maker's own table allows for this kind of packet. 15 dBm was used in one test (up to about 10 m were tried), 14 dBm not yet; neither was measured. The VTX reports its own receive gain, and that falls by 12 steps when we go from 0 to 11 dBm, so the power really arrives. On the desk its signal quality did not change. What it does for range is not measured.
 
 ## 4. Gain
 - [M] The automatic gain jumps within a burst and spoils it. `chip7.c` writes one entry of the firmware's 5 GHz gain table into all places, so that the gain is fixed.

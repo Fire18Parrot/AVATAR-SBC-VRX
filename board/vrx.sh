@@ -3,7 +3,7 @@
 exec 9> /dev/shm/vrx.lock; flock -n 9 || { echo 'vrx.sh is running already'; exit 1; }   # two at once hang the video engine
 systemctl stop kmsconvt@tty1.service 2>/dev/null; echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null; cd /dev/shm; rm -f avcmd; end=$((SECONDS + ${1:-100000000}))
 stop() { pkill -x rx; for i in {1..30}; do pgrep -x view > /dev/null || break; sleep 0.1; done; pkill -x view; sleep 1; while pgrep -x stepstart.sh > /dev/null; do sleep 0.5; done; }   # view ends by itself when rx is gone, and gives its memory back. Two chip starts at once could kill the board: wait for one that still runs
-trap 'stop; [ -n "$j" ] && kill $j; pkill -x joystick; exit' TERM INT
+modprobe ledtrig-pattern 2>/dev/null; trap 'stop; echo heartbeat > /sys/class/leds/radxa:green:user/trigger; [ -n "$j" ] && kill $j; pkill -x joystick; exit' TERM INT
 [ -f /root/vrx/joystick ] && { (while sleep 1; do [ -p /dev/shm/avkeys ] && /root/hw/joystick; done) > /dev/null 2>&1 9>&- & j=$!; }   # OSD joystick of a camera, after 'joystick learn'
 for f in /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do echo ${CLK:-1200000} > $f; done   # the board died twice in a fast chip start at full clock (cause open)
 n=0; while ((SECONDS < end)); do t=$SECONDS   # rx puts the menu on the screen first, then starts the radio chip

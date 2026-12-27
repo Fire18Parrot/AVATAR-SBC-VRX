@@ -58,7 +58,12 @@ static void *painter(void *x) { VideoPicture *cur = NULL, *old = NULL; int on = 
   if (on) drmModeSetPlane(kfd, plane, crtc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); for (int i = 0; i < nfb; i++) drmModeRmFB(kfd, fbs[i].fb); if (old) ReturnPicture(D, old); if (cur) ReturnPicture(D, cur);
   return NULL; }
 // The video engine can hang on damaged video: every slice then takes 2 s and nothing helps but reloading its driver, with this program gone. rx does that when the pipe breaks.
-static volatile uint64_t busy; static void *dog(void *x) { for (;;) { usleep(100000); const uint64_t b = busy; if (b && us() - b > 1200000) { printf("view: THE VIDEO ENGINE HANGS, ending\n"); fflush(stdout); _exit(3); } } return NULL; }
+static volatile uint64_t busy;
+// The last pictures as they came in, to find out what the engine did not like: written to /dev/shm (memory, gone after a restart), at most 6 files.
+#define PAST (3 << 20)
+static unsigned char past[PAST]; static volatile size_t pastn; static void past_add(const unsigned char *b, int n) { size_t p = pastn; if (n > PAST) return; for (int k = 0; k < n;) { size_t at = (p + k) % PAST, m = PAST - at; if (m > (size_t)(n - k)) m = n - k; memcpy(past + at, b + k, m); k += m; } pastn = p + n; }
+static void past_save(const char *why) { char p[64]; for (int i = 0; i < 6; i++) { snprintf(p, sizeof p, "/dev/shm/bad_%d_%s.h265", i, why); char q[64]; snprintf(q, sizeof q, "/dev/shm/bad_%d", i); const int f = open(q, O_WRONLY | O_CREAT | O_EXCL, 0600); if (f < 0) continue; close(f); FILE *o = fopen(p, "wb"); if (!o) return; const size_t e = pastn, n = e < PAST ? e : PAST, s = (e - n) % PAST; fwrite(past + s, 1, n < PAST - s ? n : PAST - s, o); if (n > PAST - s) fwrite(past, 1, n - (PAST - s), o); fclose(o); printf("view: last %zu bytes of video in %s\n", n, p); return; } }
+static void *dog(void *x) { for (;;) { usleep(100000); const uint64_t b = busy; if (b && us() - b > 1200000) { printf("view: THE VIDEO ENGINE HANGS, ending\n"); past_save("hang"); fflush(stdout); _exit(3); } } return NULL; }
 static volatile sig_atomic_t quit; static void term(int x) { quit = 1; }
 static int rd(void *b, size_t n) { char *p = b; while (n) { ssize_t k = quit ? 0 : read(0, p, n); if (k <= 0) return 0; p += k; n -= k; } return 1; }
 int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); const int rep = c > 1 ? atoi(v[1]) : 5; static unsigned char buf[2 << 20];
@@ -69,7 +74,7 @@ int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); const int rep = c 
   if (InitializeVideoDecoder(D, &si, &vc)) { puts("view: decoder does not start"); return 1; }
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = term; sigaction(SIGTERM, &sa, 0); sigaction(SIGINT, &sa, 0); // no SA_RESTART: read() returns
   ui_map(); pthread_t t, ut, wd; pthread_create(&wd, NULL, dog, NULL); pthread_create(&ut, NULL, ui_thread, NULL); pthread_create(&t, NULL, painter, NULL); uint32_t h[2]; long in = 0, pics = 0, bad = 0, full = 0, ddel = 0, dec = 0, tin = 0, tpics = 0; uint64_t next = us() + rep * 1000000ull;
-  while (rd(h, 8) && h[0] <= sizeof buf && rd(buf, h[0])) { char *b1, *b2; int n1, n2; const int len = h[0]; const uint64_t t0 = us(); in++; c_in++;
+  while (rd(h, 8) && h[0] <= sizeof buf && rd(buf, h[0])) { char *b1, *b2; int n1, n2; const int len = h[0]; const uint64_t t0 = us(); in++; c_in++; past_add(buf, len); static long badwas; if (c_bad != badwas && !(in & 15)) { badwas = c_bad; past_save("damaged"); }
     if (RequestVideoStreamBuffer(D, len, &b1, &n1, &b2, &n2, 0) || n1 + n2 < len) full++;
     else { const int k = len < n1 ? len : n1; memcpy(b1, buf, k); if (len > k) memcpy(b2, buf + k, len - k); VideoStreamDataInfo di; memset(&di, 0, sizeof di); di.pData = b1; di.nLength = len; di.nPts = h[1]; di.bIsFirstPart = di.bIsLastPart = di.bValid = 1; SubmitVideoStreamData(D, &di, 0); }
     for (int q = 0; q < 8; q++) { busy = us(); const int r = DecodeVideoStream(D, 0, 0, 0, 0); busy = 0; if (r == VDECODE_RESULT_RESOLUTION_CHANGE) ReopenVideoEngine(D, &vc, &si);

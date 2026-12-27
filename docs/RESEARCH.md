@@ -2,7 +2,7 @@
 
 The Radxa Cubie A7Z has a Quectel FCU760K module, which contains an **AIC8800D80**. It is an ordinary USB Wi-Fi chip. This page describes how to get raw radio samples out of it without a gap, how to send packets at exact times, and what goes wrong on the way.
 
-How sure we are: **[M]** measured on one board. **[C]** read from firmware code. **[G]** a guess. Everything was done on 26 December 2026 with one Radxa (1 GB), one VTX, on a desk. All addresses belong to the firmware file with the SHA-256 in `chip/firmware.sha256` (`fm.bin` = `fmacfw_8800d80_u02.bin` from [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800), commit d0b8883). With another version they will be wrong.
+How sure we are: **[M]** measured on one board. **[C]** read from firmware code. **[G]** a guess. Everything was done on 26 and 27 December 2026 with one Radxa (1 GB), one VTX, on a desk. All addresses belong to the firmware file with the SHA-256 in `chip/firmware.sha256` (`fm.bin` = `fmacfw_8800d80_u02.bin` from [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800), commit d0b8883). With another version they will be wrong.
 
 ## 1. The chip
 - [C] The processor inside is an ARM Cortex-M with FPU, little endian. The firmware is loaded at `0x120000`, vector table first. (Some notes on the internet say RISC-V. That is wrong for this chip.)
@@ -67,7 +67,7 @@ The second round, on a recording of 60 bursts, with identical output data [M]:
 - [M] Hardware H.265 through Allwinner's `libvdecoder`: 2 ms per picture, 13 of 13 compared pictures identical to FFmpeg's.
 - [M] **Library fault:** `libfbm` reserves 64 bytes for picture metadata, `libawh265` clears `0x6118` bytes there. That gives random wrong slices and crashes. `view/view.c` defines `cdc_malloc` itself and enlarges exactly that request; it must be linked with `-rdynamic`.
 - [M] **A cut slice hangs the video engine** for every later program too, and so does a missing reference. So only complete slices go in, decoding starts only at a key picture, and a key picture with lost rows is left out together with what follows, up to the next one (about 0.2 s). If it hangs: `rmmod sunxi_ve; modprobe sunxi-ve`.
-- [M] **A cut parameter set hangs it as well.** Our repair stage took every block under 6720 bytes for the last one of a picture, but with QPSK a full block has 2240. Parameter sets that crossed a block boundary were cut in two, and the next key picture crashed the engine about once a minute. Now: none in 4 minutes, 22,998 of 23,000 pictures decoded, 0 damaged.
+- [M] **A cut parameter set hangs it as well.** Our repair stage took every block under 6720 bytes for the last one of a picture, but with QPSK a full block has 2240. Parameter sets that crossed a block boundary were cut in two, and the next key picture crashed the engine about once a minute. After the fix: none in a 4-minute run (22,998 of 23,000 pictures decoded, 0 damaged), but **two in a 43-minute run** (248,507 of 248,511 decoded, 43 damaged). So there is at least one more cause. Both times the engine first reported an error in an ordinary slice (NAL type 1), then stopped answering.
 - If it hangs all the same, `view` ends after 1.2 s, `rx` reloads the driver and starts it again.
 - [M] The engine's driver does not give memory back when a program is killed with `kill -9` (17 MB each time).
 - [M] This VTX sends a key picture (NAL type 19) about every 17 pictures.
@@ -88,7 +88,7 @@ With a small heat sink and no fan, at a 1.2 GHz limit [M]:
 | 2 min | 547 | 55 % | 60 °C |
 | 4 min | 550 | 56 % | 63-65 °C |
 
-It was still warming very slowly at the end; longer runs are not measured. The first decoder, for comparison:
+It was still warming very slowly at the end. A later run of 43 minutes on the open desk ended at 69 °C, with five-minute averages of 546 to 553 blocks per second (514 in the one in which the VTX was switched off and on). The first decoder, for comparison:
 
 | after | blocks per second (of 558) | temperature |
 |---|---|---|
@@ -105,5 +105,8 @@ A VTX that already knows the ID does not restart in the middle of the sequence. 
 
 With the VTX's bind button pressed, the VTX reports bind mode, restarts in the middle as expected, and the sequence took 9.0 s.
 
-## 10. Open
-Endurance, recovery after a hang, other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.
+## 10. When the VTX goes away
+[M] Tested once, by switching the VTX off and on during a run. There were 20 s without a readable block, including the VTX's own start. The receiver pauses its calls and begins again every 4 s. About 3 s after the VTX's signal was back, video ran at the full rate again.
+
+## 11. Open
+The remaining video engine crashes, runs over 43 minutes, other channels, binding other VTXs, range, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power.

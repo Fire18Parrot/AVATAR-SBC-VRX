@@ -33,6 +33,22 @@ Then teach it once, on the board: `/root/hw/joystick learn` asks for each direct
 
 The pin, the timing and the menu keys were tested on the board with the chip's internal resistors. **No real joystick has been connected yet.** If "learn" says that two directions look the same, `joystick show` prints the times.
 
+## Status LED
+The board's green LED shows what the receiver is doing:
+
+| LED | Meaning |
+|---|---|
+| fast flicker | starting |
+| two short blinks, pause | no VTX bound yet |
+| one short blink every 2 s | searching for the VTX |
+| steady on | good video |
+| on, with a short gap every second | weak signal: under 85 % of the radio blocks arrive |
+| slow, even blinking | binding |
+| three short blinks, pause | too hot: above 80 °C, until it is below 75 °C |
+| heartbeat (two beats, pause) | the receiver is not running; this is Radxa's default |
+
+Starting, searching, weak and steady were seen in operation; the other patterns were only played on the LED. The SD card image 0.1.0 does not have this yet: there the LED always shows the heartbeat.
+
 ## Fan
 25 x 25 x 7 mm, 5 V, screw holes 20 mm apart (the usual spacing for this size; measure yours). The board has a 3-pin fan connector (0.8 mm pitch) that the system drives by temperature. Check the polarity first; we have not connected one yet.
 

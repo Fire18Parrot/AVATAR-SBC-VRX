@@ -63,7 +63,15 @@ The board makes up its own goggles ID at the first start and keeps it, together 
 
 **Tested so far:** with one VTX, once with its bind button (9 seconds) and several times without. That VTX had been bound to the same ID before; a VTX that has never seen the board has not been tried. Expect to have to bind your goggles again afterwards.
 
+## 7. Record (DVR)
+- **Start and stop:** quick bar, "Record", or the record button (pin 12, not tried with a real button), or `echo -n R > /dev/shm/avkeys`.
+- **Automatically:** switch on "Record on signal" in the camera settings.
+- **Watch:** menu, Album.
+- **Copy to a PC:** the files are in `/root/vrx/rec`, one `.mkv` per recording, named by date and time. The board's clock can be wrong without a network.
+
+The video is stored exactly as the VTX sent it (H.265, 720p), without converting it, so menu, overlay and OSD are not in it. Old recordings are not deleted automatically: watch the free space on the card.
+
 ## When it goes wrong
 - **The board disappears:** pull its plug for a few seconds.
-- **The video engine hangs:** `rmmod sunxi_ve; modprobe sunxi-ve`.
+- **The picture stops for a moment and comes back:** the video engine crashed and was restarted automatically. If it stays away: `rmmod sunxi_ve; modprobe sunxi-ve`, then start again.
 - **Few good blocks after some minutes:** heat. Look at `/sys/class/thermal/thermal_zone0/temp`.

@@ -15,10 +15,12 @@ This is a first public version from a desk, tested with one board and one VTX. *
 |---|---|
 | Calling the VTX and receiving, on 5839 MHz | Other channels |
 | Binding, with the VTX's bind button; can be started from the menu | Tested with one VTX only |
-| About 100 pictures/s decoded in hardware, 1280x720 | Runs longer than 4 minutes, and heat inside the closed case |
+| About 100 pictures/s decoded in hardware, 1280x720 | Runs longer than 43 minutes, and heat inside the closed case |
 | Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |
 | About 50 to 60 ms from the radio burst to the display output | The display's own delay is not measured |
+| Picture comes back by itself after the VTX was off (tested once) | The video chip still crashes now and then: twice in 43 minutes, restarted automatically |
 | Menu, overlay, OSD test picture, recording and playback | OSD from a real flight controller is untested here |
+| The board's LED shows [what the receiver is doing](docs/HARDWARE.md#status-led) (not in image 0.1.0 yet) | |
 | Software for seven buttons, or a camera's OSD joystick | Nobody has pressed a real button yet |
 | | The case has not been printed yet; some sizes are estimates |
 | | Range, output power and long runs are not measured |

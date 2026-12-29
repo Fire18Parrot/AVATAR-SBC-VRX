@@ -41,12 +41,13 @@ static int screen(void) { // finds a connected monitor and switches it on
     drmModeFreeConnector(c); }
   drmModeFreeResources(r); return ok; }
 #include "ui.h"
-static int show(VideoPicture *p) { uint32_t fb = 0; for (int i = 0; i < nfb; i++) if (fbs[i].id == p->nBufFd) fb = fbs[i].fb;
+static int show(VideoPicture *p) { uint32_t fb = 0; static int lw, lh; if (p->nWidth != lw || p->nHeight != lh) { for (int i = 0; i < nfb; i++) drmModeRmFB(kfd, fbs[i].fb); nfb = 0; lw = p->nWidth; lh = p->nHeight; }   /* new size: new picture memory */
+  for (int i = 0; i < nfb; i++) if (fbs[i].id == p->nBufFd) fb = fbs[i].fb;
   if (!fb) { uint32_t h = 0; if (drmPrimeFDToHandle(kfd, p->nBufFd, &h)) { printf("view: picture memory not accepted: %s\n", strerror(errno)); return -1; }
     const uint32_t hs[4] = {h, h}, st[4] = {p->nLineStride, p->nLineStride}, of[4] = {0, (uint32_t)(p->pData1 - p->pData0)}; if (drmModeAddFB2(kfd, p->nWidth, p->nHeight, DRM_FORMAT_NV12, hs, st, of, &fb, 0)) { printf("view: no frame buffer: %s\n", strerror(errno)); return -1; }
     if (nfb < 40) { fbs[nfb].id = p->nBufFd; fbs[nfb++].fb = fb; } }
-  const uint32_t sw = conf.aspect ? 960 : 1280; uint32_t h = Hh * conf.scale / 100, w = h * sw / 720; if (w > W) { h = h * W / w; w = W; } w &= ~1u; h &= ~1u; // 4:3: the middle of the picture
-  if (drmModeSetPlane(kfd, plane, crtc, fb, 0, (W - w) / 2, (Hh - h) / 2, w, h, (1280 - sw) / 2 << 16, 0, sw << 16, 720 << 16)) { printf("view: plane: %s\n", strerror(errno)); return -1; } return 0; }
+  const int sd = p->nWidth < 1000, vh = sd ? p->nHeight < 540 ? 480 : 576 : 720; const uint32_t vw = sd ? 720 : 1280, sw = sd || !conf.aspect ? vw : 960; uint32_t h = Hh * conf.scale / 100, w = sd ? h * 4 / 3 : h * sw / 720;   /* sd: a recording of analog video */ if (w > W) { h = h * W / w; w = W; } w &= ~1u; h &= ~1u; // 4:3: the middle of the picture
+  if (drmModeSetPlane(kfd, plane, crtc, fb, 0, (W - w) / 2, (Hh - h) / 2, w, h, (vw - sw) / 2 << 16, 0, sw << 16, vh << 16)) { printf("view: plane: %s\n", strerror(errno)); return -1; } return 0; }
 // ---- newest picture to the screen, in its own thread
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t cv = PTHREAD_COND_INITIALIZER; static VideoPicture *newest; static int done; static long shown, over, sdel, sbad;
 // drmModeSetPlane returns when the screen has taken the picture over, at the start of a refresh. Taking the next one at once would let it lie for a whole refresh: sleep, and take the newest one just before the next refresh.
@@ -69,7 +70,22 @@ static void past_save(const char *why) { char p[64]; for (int i = 0; i < 6; i++)
 static void *dog(void *x) { for (;;) { usleep(100000); const uint64_t b = busy; if (b && us() - b > 1200000) { printf("view: THE VIDEO ENGINE HANGS, ending\n"); past_save("hang"); fflush(stdout); _exit(3); } } return NULL; }
 static volatile sig_atomic_t quit; static void term(int x) { quit = 1; }
 static int rd(void *b, size_t n) { char *p = b; while (n) { ssize_t k = quit ? 0 : read(0, p, n); if (k <= 0) return 0; p += k; n -= k; } return 1; }
-int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); const int rep = c > 1 ? atoi(v[1]) : 5; static unsigned char buf[(2 << 20) + 16];
+// ---- analog mode (ANALOG=1): finished pictures on standard input, [u32 bytes][u32 time in us] + 720 x 480 or 576 NV12, always shown 4:3. The newest one, just before the refresh, as above.
+static uint8_t *rawb[3]; static int rawn[3], raw_new = -1, raw_busy = -1; static uint32_t raw_t[3];
+static void *raw_painter(void *x) { struct { uint32_t fb, st; uint8_t *p; } b[3]; memset(b, 0, sizeof b); int k = 0; uint64_t tick = 0;
+  for (;;) { if (tick) { const double go = tick + period - margin, now = us(); if (go > now && go - now < 50000) usleep((useconds_t)(go - now)); }
+    pthread_mutex_lock(&mu); while (raw_new < 0 && !done) pthread_cond_wait(&cv, &mu); const int i = raw_new; raw_new = -1; raw_busy = i; pthread_mutex_unlock(&mu); if (i < 0) break; if (!ui_ready) { tick = 0; continue; }
+    if (!b[0].fb) for (int j = 0; j < 3; j++) { struct drm_mode_create_dumb d = {.width = 768, .height = 576 * 3 / 2, .bpp = 8}; struct drm_mode_map_dumb m = {0}; if (drmIoctl(kfd, DRM_IOCTL_MODE_CREATE_DUMB, &d)) { puts("view: no picture memory"); return NULL; } m.handle = d.handle; drmIoctl(kfd, DRM_IOCTL_MODE_MAP_DUMB, &m); b[j].p = mmap(0, d.size, PROT_READ | PROT_WRITE, MAP_SHARED, kfd, m.offset); b[j].st = d.pitch;
+        const uint32_t h[4] = {d.handle, d.handle}, s[4] = {d.pitch, d.pitch}, o[4] = {0, d.pitch * 576}; if (b[j].p == MAP_FAILED || drmModeAddFB2(kfd, 720, 576, DRM_FORMAT_NV12, h, s, o, &b[j].fb, 0)) { printf("view: no analog frame buffer: %s\n", strerror(errno)); return NULL; } }
+    const int n = rawn[i] / 1080; for (int y = 0; y < n; y++) memcpy(b[k].p + (size_t)y * b[k].st, rawb[i] + y * 720, 720); for (int y = 0; y < n / 2; y++) memcpy(b[k].p + (size_t)(576 + y) * b[k].st, rawb[i] + (n + y) * 720, 720);
+    uint32_t h = Hh * conf.scale / 100, w = h * 4 / 3; if (w > W) { h = h * W / w; w = W; } w &= ~1u; h &= ~1u; if (drmModeSetPlane(kfd, plane, crtc, b[k].fb, 0, (W - w) / 2, (Hh - h) / 2, w, h, 0, 0, 720 << 16, (uint32_t)n << 16)) { sbad++; c_scr++; } else { c_shown++; shown++; tick = us(); const long e = (uint32_t)((uint32_t)tick - raw_t[i]); c_del += e; sdel += e; } k = (k + 1) % 3; }
+  if (ui_ready) drmModeSetPlane(kfd, plane, crtc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); return NULL; }
+static int raw_main(int rep) { pthread_t t, ut; uint32_t h[2]; long in = 0; uint64_t next = us() + rep * 1000000ull; if (getenv("MARGIN")) margin = atof(getenv("MARGIN")); for (int i = 0; i < 3; i++) rawb[i] = malloc(720 * 576 * 3 / 2); pthread_create(&ut, NULL, ui_thread, NULL); pthread_create(&t, NULL, raw_painter, NULL);
+  while (rd(h, 8) && (h[0] == 518400 || h[0] == 622080)) { int i; pthread_mutex_lock(&mu); for (i = 0; i < 2 && (i == raw_new || i == raw_busy); i++) ; pthread_mutex_unlock(&mu); if (!rd(rawb[i], h[0])) break; in++; c_in++; c_pics++;
+    pthread_mutex_lock(&mu); if (raw_new >= 0) { c_over++; over++; } rawn[i] = (int)h[0]; raw_t[i] = h[1]; raw_new = i; pthread_cond_signal(&cv); pthread_mutex_unlock(&mu);
+    if (us() > next) { printf("view: analog, %ld pictures/%ds, shown %ld, skipped %ld, screen errors %ld, %.1f ms to the screen\n", in, rep, shown, over, sbad, shown ? sdel / 1e3 / shown : 0.); in = shown = over = sbad = sdel = 0; next += rep * 1000000ull; } }
+  pthread_mutex_lock(&mu); done = 1; pthread_cond_signal(&cv); pthread_mutex_unlock(&mu); pthread_join(t, NULL); ui_end = 1; pthread_join(ut, NULL); return 0; }
+int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); if (getenv("ANALOG")) { analog = 1; struct sigaction a; memset(&a, 0, sizeof a); a.sa_handler = term; sigaction(SIGTERM, &a, 0); sigaction(SIGINT, &a, 0); ui_map(); return raw_main(c > 1 ? atoi(v[1]) : 5); } const int rep = c > 1 ? atoi(v[1]) : 5; static unsigned char buf[(2 << 20) + 16];
   { void *h = dlopen("libawh265.so", RTLD_NOW); void (*pi)(void) = h ? (void (*)(void))dlsym(h, "CedarPluginVDInit") : NULL; if (!pi) { printf("view: no H.265 plug-in: %s\n", dlerror()); return 1; } pi(); } // not AddVDPlugin
   mem = MemAdapterGetOpsS(); if (!mem || CdcMemOpen(mem) < 0 || !(D = CreateVideoDecoder())) { puts("view: no decoder"); return 1; }
   VideoStreamInfo si; memset(&si, 0, sizeof si); si.eCodecFormat = VIDEO_CODEC_FORMAT_H265; si.nWidth = 1280; si.nHeight = 720; si.nFrameRate = 100000; si.bIsFramePackage = 1;

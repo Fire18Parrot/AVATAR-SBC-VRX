@@ -1,0 +1,20 @@
+[Unit]
+Description=Files on the card for the PC on the USB cable (smb://10.55.0.1)
+After=usbnet-pc.service
+Wants=usbnet-pc.service
+
+[Service]
+Type=notify
+# waits for the cable's network; less important than the receiver
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do ip -4 addr show to 10.55.0.1 | grep -q inet && exit 0; sleep 1; done; exit 1'
+ExecStart=/usr/sbin/smbd --foreground --no-process-group --configfile=/etc/avatar-files.conf
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=90
+CPUWeight=10
+IOWeight=10
+Nice=10
+MemoryHigh=120M
+
+[Install]
+WantedBy=multi-user.target

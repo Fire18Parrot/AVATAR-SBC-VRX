@@ -16,6 +16,7 @@ sha256sum /usr/lib/firmware/aic8800_fw/USB/aic8800D80/fmacfw_8800d80_u02.bin   #
 ## 1. On the PC
 ```
 NDK=/path/to/android-ndk rx/build.sh
+NDK=/path/to/android-ndk analog/build.sh
 ```
 
 ## 2. Copy to the board
@@ -25,6 +26,7 @@ Everything runs as root from `/root`.
 |---|---|
 | `board/*`, `chip/chip.py`, `chip/chip7.bin`, `driver/*`, `rx/rx`, `rx/tables.bin` | `/root/` |
 | `view/`, with `shared.h` one level above it | `/root/hw/`, `/root/shared.h` |
+| `analog/ana`, `analog/achip.bin`, `analog/chan.sh`, `analog/driver.sh`, `analog/vcodec.c` | `/root/analog/` |
 | `view/fonts`, `view/osd` | `/root/vrx/fonts`, `/root/vrx/osd` |
 
 Also `mkdir -p /root/vrx/rec`.
@@ -34,6 +36,7 @@ Also `mkdir -p /root/vrx/rec`.
 mkdir -p /root/aic && cp -r /usr/src/aic8800-usb*/USB/driver_fw/drivers/aic8800 /root/aic/
 /root/patch_driver.sh                              # changes the copy, not the installed driver
 make -C /lib/modules/$(uname -r)/build M=/root/wifireset
+/root/analog/driver.sh                             # a second copy for analog mode, tunable to any 5 GHz frequency
 printf 'blacklist aic8800_fdrv\nblacklist aic8800_fdrv_usb\nblacklist aic_btusb\nblacklist aic_btusb_usb\n' > /etc/modprobe.d/avatar-raw.conf
 ```
 After a restart the board has no Wi-Fi: use USB networking or a serial console. Deleting `avatar-raw.conf` and restarting brings Wi-Fi back.
@@ -42,6 +45,7 @@ After a restart the board has no Wi-Fi: use USB networking or a serial console. 
 ```
 apt install gcc pkg-config libcedarc-dev libdrm-dev libcairo2-dev libfreetype-dev
 /root/hw/build.sh
+cd /root/analog && gcc -O2 -w vcodec.c -o vcodec -lvencoder -lvdecoder -lMemAdapter -lVE -lvideoengine -lpthread -ldl   # recording in analog mode
 ```
 The code compiles on our board, but there with the cairo, freetype and drm headers unpacked into a folder. This form with installed packages is untested. `-rdynamic` must stay: the program corrects a fault in Allwinner's library through it (see [RESEARCH.md](RESEARCH.md), section 6).
 
@@ -70,6 +74,17 @@ The board makes up its own goggles ID at the first start and keeps it, together 
 - **Copy to a PC:** the files are in `/root/vrx/rec`, one `.mkv` per recording, named by date and time. The board's clock can be wrong without a network.
 
 The video is stored exactly as the VTX sent it (H.265, 720p), without converting it, so menu, overlay and OSD are not in it. Old recordings are not deleted automatically: watch the free space on the card.
+
+In analog mode the hardware encoder makes H.265 480p at 60 pictures/s and about 8 Mbit/s. Both kinds of recordings play in both modes.
+
+## 8. Analog video
+Menu, Settings, "Video system": Analog. The receiver restarts, which takes 6 to 16 seconds. Band and channel are then under Transmission; a change takes about 9 seconds, because the radio chip has to be reset for it. In this mode the board only receives. NTSC is tested, PAL is not.
+
+## 9. Watch on a phone or PC
+- **Phone:** `vrxview.apk` from the [release](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases), or build it with `ANDROID_SDK=/path/to/sdk android/build.sh`. Plug the board's USB-C power port into the phone. The phone powers the board then, and not every phone gives enough. Tested on one phone.
+- **PC:** `python3 tools/preview.py` (needs mpv).
+
+Both show the whole display with menu and OSD, and can work the menu.
 
 ## When it goes wrong
 - **The board disappears:** pull its plug for a few seconds.

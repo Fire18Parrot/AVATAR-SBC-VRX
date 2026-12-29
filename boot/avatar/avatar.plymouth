@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=AVATAR-SBC-VRX
+Description=Boot screen of the receiver
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/avatar
+ScriptFile=/usr/share/plymouth/themes/avatar/avatar.script

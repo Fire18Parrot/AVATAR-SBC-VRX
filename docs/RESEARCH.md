@@ -148,5 +148,16 @@ With the VTX's bind button pressed, the VTX reports bind mode, restarts in the m
 ## 10. When the VTX goes away
 [M] Tested once, by switching the VTX off and on during a run. There were 20 s without a readable block, including the VTX's own start. The receiver pauses its calls and begins again every 4 s. About 3 s after the VTX's signal was back, video ran at the full rate again.
 
-## 11. Open
+## 11. Analog video
+The same samples, another program: `analog/achip.c` records without end and sends nothing. `analog/dec.h` turns them into pictures.
+
+- [M] Analog video is FM. On our transmitter the sync tip lies at -3.0 MHz and blanking at -1.2 MHz. No de-emphasis was needed. After the FM demodulator, a loop follows the line frequency, and the NTSC colour carrier is locked line by line. Each field becomes one 720x480 picture, 60 a second.
+- [M] Load: about 67 % of one A76 core at 1.2 GHz.
+- [M] **Tuning:** the driver's channel list has too few channels. A list with 39 entries crashed the board while the driver was loading. So there is a second copy of the driver with one free entry, set when it is loaded (`avmhz`). That needs a chip reset, about 9 s per change.
+- [M] A strong transmitter also shows on channels nearby: 5658 MHz was visible on 5695 and 5732. It fits the recorder keeping every fourth sample of 80 MS/s without a filter. The transmitter was right next to the antenna, though, so leakage is possible as well.
+- [M] **Delay:** the viewer asks for each picture and gets only the newest. From the radio to the player it was 12 to 46 ms on a PC and about 30 ms in the Android emulator. The camera, the display and a real phone are not included.
+- [M] Recording: the hardware encoder manages about 200 pictures/s at this size, so 60 cost little.
+- Not tested: PAL, weak signals, range, recordings longer than 40 s.
+
+## 12. Open
 Other channels, binding other VTXs, range, 40 MHz, the cause of the short hiccups, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).

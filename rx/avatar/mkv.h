@@ -33,7 +33,7 @@ public:
     B e, o; num(e, 0x4286, 1); num(e, 0x42F7, 1); num(e, 0x42F2, 4); num(e, 0x42F3, 8); str(e, 0x4282, "matroska"); num(e, 0x4287, 4); num(e, 0x4285, 2); el(o, 0x1A45DFA3, e);
     id(o, 0x18538067); o.push_back(1); o.insert(o.end(), 7, 0xff);             // segment of unknown length
     B i; num(i, 0x2AD7B1, 1000000); str(i, 0x4D80, "avatar-openrx"); str(i, 0x5741, "avatar-openrx"); el(o, 0x1549A966, i);
-    B v, t, k; num(v, 0xB0, uint64_t(w)); num(v, 0xBA, uint64_t(h)); num(t, 0xD7, 1); num(t, 0x73C5, 1); num(t, 0x83, 1); num(t, 0x9C, 0); str(t, 0x86, "V_MPEGH/ISO/HEVC"); el(t, 0x63A2, cp); el(t, 0xE0, v); el(k, 0xAE, t); el(o, 0x1654AE6B, k);
+    B v, t, k; num(v, 0xB0, uint64_t(w)); num(v, 0xBA, uint64_t(h)); if (w == 720 && (h == 480 || h == 576)) { num(v, 0x54B0, uint64_t(h * 4 / 3)); num(v, 0x54BA, uint64_t(h)); }   /* analog video: 4:3 */ num(t, 0xD7, 1); num(t, 0x73C5, 1); num(t, 0x83, 1); num(t, 0x9C, 0); str(t, 0x86, "V_MPEGH/ISO/HEVC"); el(t, 0x63A2, cp); el(t, 0xE0, v); el(k, 0xAE, t); el(o, 0x1654AE6B, k);
     put(o); t0_ = -1; n_ = 0; sets_ = sets; bad_ = false; return !bad_; }
   // One picture (Annex B) and when it came, in ms. The first must be a key frame. False: writing failed (disk full).
   bool add(const uint8_t *d, size_t len, bool key, int64_t ms) {

@@ -5,3 +5,6 @@ view/view
 case/out/
 case/ref/
 __pycache__/
+analog/ana
+analog/vcodec
+android/vrxview.apk

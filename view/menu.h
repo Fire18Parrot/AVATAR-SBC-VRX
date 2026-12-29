@@ -16,8 +16,10 @@ typedef struct {                                                                
   int rec, rec_s, play, play_s, play_len; float free_gb; int clips; const Clip *clip; char ver[32];
   int test_left; char test[64], report[64];                                             // link test: seconds left, result; name of the last report
 } Stat;
-typedef struct { int bright, scale, aspect, info, fcosd, font, grid, cross, autorec, hud, hudpos, rate, power, vpower, vstandby; int t_osd, t_pat, t_loss, t_gain; } Conf;   // t_*: tests, off after a start
-extern Conf conf;
+typedef struct { int bright, scale, aspect, info, fcosd, font, grid, cross, autorec, hud, hudpos, rate, power, vpower, vstandby, mode, band, chan; int t_osd, t_pat, t_loss, t_gain; } Conf;   // t_*: tests, off after a start
+extern Conf conf;                                                                       // mode: 0 Avatar, 1 analog; band 0 .. 4 = A B E F R, chan 0 .. 7
+int ui_mhz(void);                                                                       // frequency of the analog channel that is set
+void ui_tuned(int mhz);                                                                 // sets band and channel from a frequency
 int ui_init(const char *dir);                                                           // fonts/ and osd/ in there
 int ui_key(int key, const Stat *s, int *arg);                                           // returns a command
 int ui_open(void);

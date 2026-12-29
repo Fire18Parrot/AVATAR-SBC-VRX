@@ -1,0 +1,29 @@
+// Badge, name and signal bars that fill up until the receiver takes the screen. Drawn for 1080 lines, scaled to the display.
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+k = Window.GetHeight() / 1080;
+if (Window.GetWidth() / 1920 < k) k = Window.GetWidth() / 1920;
+fun load(name) { i = Image(name); return i.Scale(Math.Int(i.GetWidth() * k), Math.Int(i.GetHeight() * k)); }
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() / 2;
+logo.image = load("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(cx - logo.image.GetWidth() / 2, cy - 300 * k, 1);
+for (n = 0; n < 5; n++) {
+  off[n].image = load("off" + n + ".png");
+  on[n].image = load("on" + n + ".png");
+  x = cx + (n * 36 - 92) * k;
+  y = cy + 270 * k - off[n].image.GetHeight();
+  off[n].sprite = Sprite(off[n].image);
+  off[n].sprite.SetPosition(x, y, 1);
+  on[n].sprite = Sprite(on[n].image);
+  on[n].sprite.SetPosition(x, y, 2);
+  on[n].sprite.SetOpacity(0);
+}
+t = 0;
+fun refresh() {
+  t++;
+  s = Math.Int(t / 12) % 8;                            // 5 steps up, 2 full, 1 empty
+  for (n = 0; n < 5; n++) on[n].sprite.SetOpacity(s > n);
+}
+Plymouth.SetRefreshFunction(refresh);

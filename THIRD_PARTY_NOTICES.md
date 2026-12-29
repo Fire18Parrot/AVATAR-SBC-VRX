@@ -48,7 +48,7 @@ by way of the repository above.
 
 ## Changes to the AIC8800 driver
 
-`driver/patch_driver.sh`, `patch_usb.py` and `aicmem.c` change the Linux driver from
+`driver/patch_driver.sh`, `patch_usb.py`, `aicmem.c` and `analog/driver.sh` change the Linux driver from
 [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800). The driver itself is not included; it comes with Radxa's system.
 
 ## The SD card image
@@ -57,7 +57,7 @@ The image in the releases is Radxa's Debian image [rsdk-r9](https://github.com/r
 receiver added. Its parts keep their own licences (`/usr/share/doc` in the image); sources are at [Debian](https://sources.debian.org) and
 [radxa-pkg](https://github.com/radxa-pkg). It contains the AIC8800D80 firmware and Allwinner's `libcedarc` unchanged, as Radxa ships them. We
 found no separate licence for `libcedarc`. Rights holders who object: please open an issue, and we will take it down. The driver
-`aic8800_fdrv.ko` in it is radxa-pkg/aic8800 changed by `driver/patch_driver.sh`, GPL-2.0.
+`aic8800_fdrv.ko` in it is radxa-pkg/aic8800 changed by `driver/patch_driver.sh`, GPL-2.0; the copy in `/root/analog` is changed by `analog/driver.sh` as well.
 
 ## Not included in this repository
 

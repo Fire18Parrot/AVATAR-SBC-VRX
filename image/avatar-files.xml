@@ -1,0 +1,3 @@
+<?xml version="1.0" standalone="no"?><!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- shows the card under Network in the file manager (Linux, Mac) -->
+<service-group><name>AVATAR-SBC-VRX</name><service><type>_smb._tcp</type><port>445</port></service></service-group>

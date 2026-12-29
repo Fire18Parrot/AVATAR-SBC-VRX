@@ -13,6 +13,9 @@ image/make.sh radxa-a733_trixie_cli_r9.output_512.img.xz FILES.tar OUT.img
 ## What the image does differently
 - The receiver starts by itself. Without a bound VTX it shows the menu and sends nothing. **With a bound VTX it calls it every time the board gets power.** If you gave the board the ID of your real goggles, keep those off.
 - No Wi-Fi and no Bluetooth: the chip is the receiver's radio. The board is reached over its USB-C power port: it is `10.55.0.1`, user `radxa`, password `radxa` as in the original image. Change it with `passwd`.
+- The files on the card are shared on the USB cable's network, without a password (`avatar-files.service`, `avatar-files.conf`). `systemctl disable --now avatar-files` switches that off.
+- A boot screen (`boot/`, a Plymouth theme). It is added to the end of the start file `/boot/initrd.img-*`; the original part stays as it is. The kernel option `plymouth.ignore-serial-consoles` is needed because the serial console would switch it off.
+- Analog mode is in the image too (Settings, Video system). It starts in Avatar mode.
 - SSH stays on. (The original switches it off at the first start when a display is connected.) The second account `rock` is not made.
 - Every board makes its own goggles ID and, as with the original, its own SSH keys at the first start.
 - No text console on the display. `systemctl disable --now avatar-vrx` stops the receiver.

@@ -19,7 +19,8 @@ if [ ! -d $G ]; then
   echo 0x1d6b > $G/idVendor; echo 0x0104 > $G/idProduct; echo 0x0200 > $G/bcdUSB
   echo a7z > $G/strings/0x409/serialnumber; echo Radxa > $G/strings/0x409/manufacturer; echo "Cubie A7Z network" > $G/strings/0x409/product
   echo network > $G/configs/c.1/strings/0x409/configuration; echo 500 > $G/configs/c.1/MaxPower
-  echo 02:a7:20:00:00:01 > $G/functions/ncm.usb0/dev_addr; echo 02:a7:20:00:00:02 > $G/functions/ncm.usb0/host_addr
+  # host_addr without the "local" bit (02): Linux then calls the adapter eth0 instead of usb0, and many Android phones only accept eth*
+  echo 02:a7:20:00:00:01 > $G/functions/ncm.usb0/dev_addr; echo 00:a7:20:00:00:02 > $G/functions/ncm.usb0/host_addr
   ln -s $G/functions/ncm.usb0 $G/configs/c.1/
 fi
 [ -n "$(cat $G/UDC)" ] || echo "$UDC" > $G/UDC || { say "could not start on $UDC"; exit 1; }
@@ -27,4 +28,4 @@ IF=$(cat $G/functions/ncm.usb0/ifname)
 ip link set "$IF" up; ip addr replace 10.55.0.1/24 dev "$IF"
 say "$IF is up on $UDC, state $(cat /sys/class/udc/$UDC/state)"
 ( for i in 5 20 60; do sleep $i; say "state $(cat /sys/class/udc/$UDC/state), link $(cat /sys/class/net/$IF/carrier 2>/dev/null), ssh $(systemctl is-active ssh)"; done ) &
-exec dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface="$IF" --bind-dynamic --dhcp-range=10.55.0.2,10.55.0.2,12h --dhcp-option=3 --dhcp-option=6 --dhcp-leasefile=/run/usbnet-pc.leases
+exec dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface="$IF" --bind-dynamic --dhcp-authoritative --dhcp-range=10.55.0.2,10.55.0.20,10m --dhcp-option=3 --dhcp-option=6 --dhcp-leasefile=/run/usbnet-pc.leases

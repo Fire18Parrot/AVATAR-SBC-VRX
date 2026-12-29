@@ -8,6 +8,7 @@
 #include <mutex>
 #include <thread>
 #include "mkv.h"
+namespace avrx { using Bytes = std::vector<uint8_t>; }
 #include "../shared.h"
 struct Album {
   using B = avrx::Bytes; Shared *sh; std::string dir; std::function<void(const B &)> show; std::atomic<bool> playing{false};
@@ -26,8 +27,10 @@ private:
   static uint64_t be(const uint8_t *d, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | d[i]; return v; }
   static bool next(FILE *f, uint32_t &id, uint64_t &n) { int c = fgetc(f); if (c == EOF) return false; int k = c & 0x80 ? 0 : c & 0x40 ? 1 : c & 0x20 ? 2 : c & 0x10 ? 3 : -1; if (k < 0) return false; id = uint32_t(c); while (k--) { c = fgetc(f); if (c == EOF) return false; id = id << 8 | uint32_t(c); } uint8_t s[8]; if (fread(s, 1, 8, f) != 8 || s[0] != 1) return false; n = be(s + 1, 7); return true; }
   template <class F> static void scan(const std::string &name, F f) { FILE *i = fopen(name.c_str(), "rb"); if (!i) return; uint32_t id; uint64_t n; int64_t ct = 0; B d; while (next(i, id, n)) { if (id == 0x18538067 || id == 0x1F43B675) continue; if (n > 4u << 20) break; if (id != 0xE7 && id != 0xA3) { fseek(i, long(n), SEEK_CUR); continue; } d.resize(n); if (fread(d.data(), 1, n, i) != n) break; if (id == 0xE7) ct = int64_t(be(d.data(), int(std::min<uint64_t>(n, 8)))); else if (n > 4 && !f(ct + int16_t(d[1] << 8 | d[2]), d)) break; } fclose(i); }
+  // start of the last cluster, in ms: found in the last 4 MB, reading a long file completely takes many seconds
+  static int64_t length(const std::string &name) { FILE *f = fopen(name.c_str(), "rb"); if (!f) return 0; B b(4 << 20); fseek(f, 0, SEEK_END); const long n = ftell(f); fseek(f, std::max(0l, n - long(b.size())), SEEK_SET); b.resize(fread(b.data(), 1, b.size(), f)); fclose(f); for (long i = long(b.size()) - 29; i >= 0; i--) { const uint8_t *q = &b[size_t(i)]; if (q[0] == 0x1f && q[1] == 0x43 && q[2] == 0xb6 && q[3] == 0x75 && q[4] == 1 && q[12] == 0xe7 && q[13] == 1 && q[20] <= 8) return int64_t(be(q + 21, q[20])); } return 0; }
   void player() { using C = std::chrono::steady_clock; while (!stop) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (sh->want_play == seen) continue; seen = sh->want_play; char nm[64]; memcpy(nm, sh->play_name, 64); nm[63] = 0; if (!nm[0] || strchr(nm, '/')) continue; const std::string f = dir + "/" + nm + ".mkv";
-      int64_t len = 0; scan(f, [&](int64_t t, const B &) { len = t; return !stop; }); sh->play_len = int(len / 1000); sh->play_s = 0; playing = true; sh->play = 1; const auto t0 = C::now(); B a;
+      const int64_t len = length(f); sh->play_len = int(len / 1000); sh->play_s = 0; playing = true; sh->play = 1; const auto t0 = C::now(); B a;
       scan(f, [&](int64_t t, const B &d) { if (stop || sh->want_play != seen) return false; a.clear(); for (size_t i = 4; i + 4 <= d.size();) { const size_t n = size_t(be(&d[i], 4)); i += 4; if (n > d.size() - i) break; const uint8_t sc[4] = {0, 0, 0, 1}; a.insert(a.end(), sc, sc + 4); a.insert(a.end(), d.begin() + long(i), d.begin() + long(i + n)); i += n; } std::this_thread::sleep_until(t0 + std::chrono::milliseconds(t)); show(a); sh->play_s = int(t / 1000); return true; });
       sh->play = 0; playing = false; } }
 };

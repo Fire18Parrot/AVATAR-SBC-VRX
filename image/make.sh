@@ -7,10 +7,10 @@ echo "2d310a3d5dc5dbe477f3e8fe071f4de23b5ac1e43587c0133b77810fba0fa329  $1" | sh
 T=$(mktemp -d "$(dirname "$O")/make.XXXX"); trap 'rm -rf "$T"' EXIT; mkdir "$T/f"; tar xf "$2" -C "$T/f"
 # never put anything private into an image: IDs, keys, recordings, reports, logs
 B=$(cd "$T/f" && find . \( -path './root/vrx/link*' -o -name 'authorized_keys*' -o -name 'ssh_host_*' -o -name '*.mkv' -o -path './root/vrx/reports/*' -o -name '*.log' -o -name '.bash_history' -o -name 'conf' -path './root/vrx/*' \) ); [ -z "$B" ] || { echo "private files in $2:"; echo "$B"; exit 1; }
-for i in "usbnet-pc usr/local/sbin/usbnet-pc 755" "usbnet-pc.service etc/systemd/system/usbnet-pc.service 644" "90-usbnet-pc.conf etc/NetworkManager/conf.d/90-usbnet-pc.conf 644" "avatar-vrx.service etc/systemd/system/avatar-vrx.service 644"; do set -- $i; install -Dm$3 "$H/$1" "$T/f/$2"; done
+for i in "usbnet-pc usr/local/sbin/usbnet-pc 755" "usbnet-pc.service etc/systemd/system/usbnet-pc.service 644" "90-usbnet-pc.conf etc/NetworkManager/conf.d/90-usbnet-pc.conf 644" "avatar-vrx.service etc/systemd/system/avatar-vrx.service 644" "avatar-files.service etc/systemd/system/avatar-files.service 644" "avatar-files.conf etc/avatar-files.conf 644" "avatar-files.xml etc/avahi/services/avatar-files.service 644"; do set -- $i; install -Dm$3 "$H/$1" "$T/f/$2"; done
 install -Dm644 /dev/stdin "$T/f/etc/modprobe.d/avatar-raw.conf" <<< $'blacklist aic8800_fdrv\nblacklist aic8800_fdrv_usb\nblacklist aic_btusb\nblacklist aic_btusb_usb'
 mkdir -p "$T/f/root/vrx/rec" "$T/f/etc/systemd/system/multi-user.target.wants"
-for s in usbnet-pc avatar-vrx; do ln -sf /etc/systemd/system/$s.service "$T/f/etc/systemd/system/multi-user.target.wants/$s.service"; done
+for s in usbnet-pc avatar-vrx avatar-files; do ln -sf /etc/systemd/system/$s.service "$T/f/etc/systemd/system/multi-user.target.wants/$s.service"; done
 for s in kmsconvt@tty1 lightdm; do ln -sf /dev/null "$T/f/etc/systemd/system/$s.service"; done   # the text console would own the display; lightdm only fails again and again
 echo "unpacking the original"; xz -dc -T0 "$BASE" > "$O"
 S=$(sfdisk -J "$O" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["partitiontable"]["partitions"][-1]["start"]*512)'); D="$O?offset=$S"
@@ -19,6 +19,11 @@ export MTOOLS_SKIP_CHECK=1; P1="$O@@$(sfdisk -J "$O" | python3 -I -c 'import jso
 mcopy -n -i "$P1" ::before.txt "$T/before.old"; grep -q '^disable_service ssh$' "$T/before.old" && grep -q '^add_user rock rock$' "$T/before.old"
 grep -vE '^(disable_service ssh(\.socket)?|if headless enable_service ssh|add_user rock rock|user_append_group rock .*)$' "$T/before.old" > "$T/before.txt"; mcopy -o -i "$P1" "$T/before.txt" ::before.txt
 mcopy -n -i "$P1" ::before.txt "$T/before.now"; cmp "$T/before.txt" "$T/before.now"
+# boot screen: theme, the start file with it, and the kernel option without which the serial console switches it off
+B=$H/../boot; for i in "$B"/avatar/*; do install -Dm644 "$i" "$T/f/usr/share/plymouth/themes/avatar/${i##*/}"; done; install -Dm644 "$B/plymouthd.conf" "$T/f/etc/plymouth/plymouthd.conf"
+I=$(debugfs -R "ls -p /boot" "$D" 2>/dev/null | grep -oE 'initrd\.img-[^/]+' | head -1); [ -n "$I" ]; mkdir -p "$T/f/boot/extlinux" "$T/f/etc/kernel"
+debugfs -R "dump /boot/$I $T/initrd" "$D" 2>/dev/null; python3 -I "$B/initrd.py" "$T/initrd" "$T/f/boot/$I"
+for i in boot/extlinux/extlinux.conf etc/kernel/cmdline; do debugfs -R "dump /$i $T/x" "$D" 2>/dev/null; sed 's/ splash / splash plymouth.ignore-serial-consoles /' "$T/x" > "$T/f/$i"; grep -q ' splash plymouth.ignore-serial-consoles ' "$T/f/$i"; done
 # write the tree with debugfs: folders, files, links, then owner and mode
 python3 -I - "$T/f" "$T/cmd" <<'P'
 import os,sys,stat

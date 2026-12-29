@@ -3,29 +3,40 @@
 # What happened is written to /config/usbnet.log, which any PC can read from the SD card.
 LOG=/config/usbnet.log
 say() { echo "$(cut -d' ' -f1 /proc/uptime)s $*"; echo "$(cut -d' ' -f1 /proc/uptime)s $*" >> $LOG 2>/dev/null; sync -f /config 2>/dev/null; }
+# 200 KB: the log must not fill the small settings partition over the years
 [ "$(stat -c %s $LOG 2>/dev/null || echo 0)" -gt 200000 ] && rm -f $LOG
 say "start, kernel $(uname -r), model $(tr -d '\0' < /proc/device-tree/model)"
 modprobe libcomposite; modprobe usb_f_ncm 2>/dev/null
+# the controller may appear only after the drivers are loaded; 60 s [G]
 for i in $(seq 60); do [ -n "$(ls /sys/class/udc 2>/dev/null)" ] && break; sleep 1; done
 say "USB device controllers: $(ls /sys/class/udc | tr '\n' ' ')"
 UDC=""
+# The board has two USB ports and more than one controller. 4100000 is the address of the one behind the power port [M]
 for u in $(ls /sys/class/udc); do case "$u" in *4100000*|*udc-controller*|*sunxi*) UDC=$u;; esac; done
 [ -n "$UDC" ] || UDC=$(ls /sys/class/udc | head -1)
 [ -n "$UDC" ] || { say "no controller found"; exit 1; }
 mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 G=/sys/kernel/config/usb_gadget/pcnet
 if [ ! -d $G ]; then
+  # NCM: Linux, macOS, Android and Windows 11 have the driver for it built in (tested: Linux, Android)
   mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/ncm.usb0
+  # 1d6b:0104: the Linux Foundation's numbers for a composite device, free to use for gadgets like this
   echo 0x1d6b > $G/idVendor; echo 0x0104 > $G/idProduct; echo 0x0200 > $G/bcdUSB
   echo a7z > $G/strings/0x409/serialnumber; echo Radxa > $G/strings/0x409/manufacturer; echo "Cubie A7Z network" > $G/strings/0x409/product
+  # 500 mA is what we ask the computer for; the board takes more when it can get it
   echo network > $G/configs/c.1/strings/0x409/configuration; echo 500 > $G/configs/c.1/MaxPower
   # host_addr without the "local" bit (02): Linux then calls the adapter eth0 instead of usb0, and many Android phones only accept eth*
+  # a7:20 is made up (A7Z). [M] with 02: in front a Xiaomi phone refused the network
   echo 02:a7:20:00:00:01 > $G/functions/ncm.usb0/dev_addr; echo 00:a7:20:00:00:02 > $G/functions/ncm.usb0/host_addr
   ln -s $G/functions/ncm.usb0 $G/configs/c.1/
 fi
+# after a restart of this script the network may still be running: then there is nothing to do
 [ -n "$(cat $G/UDC)" ] || echo "$UDC" > $G/UDC || { say "could not start on $UDC"; exit 1; }
 IF=$(cat $G/functions/ncm.usb0/ifname)
 ip link set "$IF" up; ip addr replace 10.55.0.1/24 dev "$IF"
 say "$IF is up on $UDC, state $(cat /sys/class/udc/$UDC/state)"
+# only for finding faults: did the PC ever connect
 ( for i in 5 20 60; do sleep $i; say "state $(cat /sys/class/udc/$UDC/state), link $(cat /sys/class/net/$IF/carrier 2>/dev/null), ssh $(systemctl is-active ssh)"; done ) &
+# port 0: no name server. Options 3 and 6 empty: no router and no DNS, or the PC would send its internet traffic here. 10 minutes and several addresses:
+# a phone and a PC may take turns
 exec dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface="$IF" --bind-dynamic --dhcp-authoritative --dhcp-range=10.55.0.2,10.55.0.20,10m --dhcp-option=3 --dhcp-option=6 --dhcp-leasefile=/run/usbnet-pc.leases

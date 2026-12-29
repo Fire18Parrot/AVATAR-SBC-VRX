@@ -1,2 +1,2 @@
-SECTIONS { . = 0x19f800; .text : { *(.entry) *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) } /DISCARD/ : { *(.ARM.*) *(.comment) } }
-ASSERT(SIZEOF(.text) <= 0x1000, "program reaches into the data at 0x1a0800")
+SECTIONS { . = 0x19f800; .text : { *(.entry) *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) } /DISCARD/ : { *(.ARM.*) *(.comment) } } /* 0x19f800: place in the chip's memory that nothing uses while we run (measured, see chip.py). .entry first, because the chip jumps to the first byte */
+ASSERT(SIZEOF(.text) <= 0x1000, "program reaches into the data at 0x1a0800") /* measured the hard way: a version of 4112 bytes ran over its own data at 0x1a0800 */

@@ -1,4 +1,10 @@
 # adds /dev/aicraw to the driver copy: while it is open, everything from bulk IN 1 goes there in 64 KB pieces
+# Appended to the vendor's file and not a driver of its own, because only this file knows the device and its endpoints.
+# Why at all: the vendor's receive path takes the 40 MB/s for Wi-Fi packets, runs out of buffers ("rxbuff is running out") and the board hangs [M].
+# The numbers inside, all [G]: 64 buffers of 64 KB hold 0.1 s, 24 requests are on their way at a time so that the USB controller never
+# waits for us; 18432 = the 17813 bytes of a beacon + 16, rounded up; 500 ms and 100 errors in a row = the chip is gone.
+# The driver drops the oldest piece when the reader is too slow: old video is worth nothing.
+# The end of a request is no border between recordings: rx and ana look for the magic number.
 p="aic8800_fdrv/aicwf_usb.c"; s=open(p).read()
 s+=r'''
 
@@ -127,5 +133,6 @@ static const struct file_operations aicraw_fops = { .owner = THIS_MODULE, .open 
 struct miscdevice aicraw_dev = { .minor = MISC_DYNAMIC_MINOR, .name = "aicraw", .fops = &aicraw_fops, .mode = 0600 };
 '''
 open(p,"w").write(s)
+# hooks into the places patch_driver.sh made for aicmem, so it has to run after it
 p="aic8800_fdrv/rwnx_main.c"; s=open(p).read()
 s=s.replace("\tmisc_register(&aicmem_dev);\n","\tmisc_register(&aicmem_dev);\n\tmisc_register(&aicraw_dev);\n").replace("\tmisc_deregister(&aicmem_dev);\n","\tmisc_deregister(&aicmem_dev);\n\tmisc_deregister(&aicraw_dev);\n").replace("static struct miscdevice aicmem_dev","extern struct miscdevice aicraw_dev;\nstatic struct miscdevice aicmem_dev",1); open(p,"w").write(s)

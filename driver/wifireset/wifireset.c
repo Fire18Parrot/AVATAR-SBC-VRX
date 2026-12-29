@@ -1,4 +1,6 @@
 // insmod wifireset.ko on=0|1 : the Radxa Wi-Fi chip off or on (line wifi_chip_en, GPIO 385); the module leaves by itself
+// Why a module: inside the kernel the line can be set although the vendor's driver has claimed it. 385 = number of wifi_chip_en in Radxa's kernel
+// 6.6; [M] with 0 the chip vanishes from USB
 #include <linux/module.h>
 #include <linux/gpio/consumer.h>
 #include <linux/gpio.h>

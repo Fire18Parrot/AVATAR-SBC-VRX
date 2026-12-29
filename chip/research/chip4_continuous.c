@@ -1,3 +1,6 @@
+// Step 4 as first tried: one endless recording. [M] It cannot work: the recorder pauses about 1 ms while the chip sends, so from the first beacon on the
+// samples are not where the clock says, and 4 of 5 bursts were wrong. chip4.c starts the recorder anew after every beacon instead. (Analog mode sends
+// nothing, so analog/achip.c records like this again.)
 // runs inside the AIC8800D80 and takes it over: endless gapless reception (20 MS/s, 8+8 bits) over USB + beacons at exact times.
 // Started by message 0x402 {60, shift | flags}. Ends only with a chip reset.
 typedef unsigned int u32; typedef unsigned short u16; typedef volatile u32 v32;
@@ -63,6 +66,7 @@ static void live(u32 s) {
       const u32 b = g.inq % NIN, *p = (const u32 *)(k & 1 ? 0x100000 : 0x110000); u32 *h = (u32 *)INB(b), *o = h + 128, m = 0, q;
       for (q = 0; q < 4; q++, p += 4096) {
         const u32 a = t0 - HALF + q * (HALF / 4), d = a - g.kick;                             // this quarter: a .. a + 205 us
+        // parts with only our own packet in them are not sent, to save USB
         if (g.sent && d > US(10) && d < US(1000 - 205)) continue;                              // only our own beacon in it
         for (i = 0; i < 4096; i += 512, o += 256) { pack(p + i, o, s); beacon(); usb(); }
         m |= 1u << q;

@@ -1,9 +1,14 @@
+// Step 4: the first version that kept a link (26 December 2026), one recording per beacon. chip7.c is the successor and explains the registers. Known
+// faults here, all [M]:
+// it gives the half back 2 us late (line "idle(t0 + US(2))"), which costs 40 of 16384 samples; it notes the beacon's number at the end of a recording
+// and so loses a burst after a late start; it does not look at the samples of a bad start place.
 // runs inside the AIC8800D80 and takes it over: endless gapless reception (20 MS/s, 8+8 bits) over USB + beacons at exact times.
 // Started by message 0x402 {60, shift | flags}. Ends only with a chip reset.
 typedef unsigned int u32; typedef unsigned short u16; typedef volatile u32 v32;
 #define R(a) (*(v32 *)(a))
 #define CY R(0x4032011c)              // 240 MHz, in step with the samples (the us clock at 0x40501010 only moves every 15 us)
 #define US(x) ((u32)((x) * 240))
+// The history of these numbers is in chip7.c
 #define USB 0x40200000
 #define NIN 3
 #define NH 7                          // halves (819.2 us) after each beacon
@@ -69,6 +74,7 @@ static void live(u32 s) {
     if (g.rx != lrx) { lrx = g.rx; tr = CY; }
     if (!g.rx || CY - tr > US(1000000)) {
       g.armed = 0; g.tx = g.rx; g.ind = g.inq - (g.inon ? 1 : 0); while (g.rx == lrx) usb(); lrx = g.rx; tr = CY; g.miss = 0; }
+    // [M] the first version of this rule; scores and limits are guesses
     // The recorder keeps every 4th value of 80 MS/s. One or two (depends on the chip reset) of the three places of the start against the 240 MHz clock give full-scale spikes (about 1 % of the
     // values); which ones changes with every chip reset. A place that was often bad (spikes +4, clean -1, limit 8) is avoided: start again.
     for (i = 0;; i++) {

@@ -1,4 +1,6 @@
 // Forward FFT of 2048 points, radix 4 (five times) and radix 2 (once), Stockham, real and imaginary parts apart.
+// Own FFT instead of a library: static program, two compilers, and the parts apart are what the equaliser wants. Radix 4 was part of the second
+// speed-up in docs/RESEARCH.md; it was not measured by itself. No bit reversal: Stockham sorts as it goes.
 #pragma once
 #include <cmath>
 #include <utility>
@@ -7,6 +9,7 @@ class Fft4 {
   static constexpr int N = 2048; float w[6][N / 2];   // cos/sin of 1x, 2x, 3x the angle
 public:
   alignas(64) float a[N], b[N], c[N], d[N];           // input in a, b
+  // twiddles only for a quarter: radix 4 needs no more
   Fft4() { for (int i = 0; i < N / 4; i++) for (int k = 0; k < 3; k++) { w[2 * k][i] = float(std::cos(-2 * M_PI * i * (k + 1) / N)); w[2 * k + 1][i] = float(std::sin(-2 * M_PI * i * (k + 1) / N)); } }
   std::pair<const float *, const float *> run() {
     float *__restrict xr = a, *__restrict xi = b, *__restrict yr = c, *__restrict yi = d;
@@ -24,6 +27,7 @@ public:
 private:
   void step(const float *__restrict xr, const float *__restrict xi, float *__restrict yr, float *__restrict yi, int s, int m, int t) {
     const float c1 = w[0][t], s1 = w[1][t], c2 = w[2][t], s2 = w[3][t], c3 = w[4][t], s3 = w[5][t];
+// interleaving is switched off for the A55, which has little use for it [G]
 #pragma clang loop vectorize(enable) interleave(disable)
     for (int k = 0; k < m; k++) {
       const float ar = xr[k], ai = xi[k], br = xr[k + s], bi = xi[k + s], cr = xr[k + 2 * s], ci = xi[k + 2 * s], dr = xr[k + 3 * s], di = xi[k + 3 * s];

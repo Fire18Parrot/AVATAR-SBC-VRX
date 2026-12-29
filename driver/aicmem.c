@@ -28,7 +28,7 @@ static ssize_t aicmem_read(struct file *f, char __user *u, size_t n, loff_t *pos
 	if (!c)
 		return -ENOMEM;
 	mutex_lock(&aicmem_lock);
-	while (done < n) {
+	while (done < n) { /* 512: a guess on the safe side, the answer of the firmware carries at most 1024 bytes */
 		u32 k = min_t(size_t, n - done, 512);
 
 		hw = aicmem_hw();
@@ -64,7 +64,7 @@ static ssize_t aicmem_write(struct file *f, const char __user *u, size_t n, loff
 		hw = aicmem_hw();
 		if (!hw) { r = -ENODEV; break; }
 		if (copy_from_user(&v, u + done, 4)) { r = -EFAULT; break; }
-		if (rwnx_send_dbg_mem_block_write_req(hw, (u32)*pos, 4, &v)) { r = -EIO; break; }
+		if (rwnx_send_dbg_mem_block_write_req(hw, (u32)*pos, 4, &v)) { r = -EIO; break; } /* one word per message: slow but simple, a program is loaded only once per start */
 		done += 4;
 		*pos += 4;
 	}

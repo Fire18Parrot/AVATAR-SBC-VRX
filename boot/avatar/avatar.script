@@ -1,6 +1,7 @@
 // Badge, name and signal bars that fill up until the receiver takes the screen. Drawn for 1080 lines, scaled to the display.
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
+// all numbers below are places on a 1080 line screen, by eye
 k = Window.GetHeight() / 1080;
 if (Window.GetWidth() / 1920 < k) k = Window.GetWidth() / 1920;
 fun load(name) { i = Image(name); return i.Scale(Math.Int(i.GetWidth() * k), Math.Int(i.GetHeight() * k)); }
@@ -23,6 +24,7 @@ for (n = 0; n < 5; n++) {
 t = 0;
 fun refresh() {
   t++;
+  // Plymouth calls this 50 times a second, so 12 is about a quarter of a second per bar
   s = Math.Int(t / 12) % 8;                            // 5 steps up, 2 full, 1 empty
   for (n = 0; n < 5; n++) on[n].sprite.SetOpacity(s > n);
 }

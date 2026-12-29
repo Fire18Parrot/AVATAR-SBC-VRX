@@ -1,4 +1,6 @@
 // bench tables b60.bin cpu [n] : one thread, decoder as in rx, time per stage
+// Kept as the record of how the figures in docs/RESEARCH.md, section 5, were measured. It does NOT compile with the present decoder.h: it still calls
+// the old interface shot(words, count), today it is load(), then shot(n). Compile it with the decoder.h of version 0.1.1.
 #include <sched.h>
 #include "decoder.h"
 using namespace avrx;
@@ -9,6 +11,8 @@ using namespace avrx;
 #define HINT
 #define SAVE if (!r.blocks.empty() && r.blocks[0].ok) { ev += r.blocks[0].evm; en++; if (k == nb - 1 && g == 3) printf("mean evm %.2f ", ev / en); }
 #endif
+// xorshift with a fixed start: the same noise in every run, or two versions could not be compared. The checksum (FNV-1a) over all data shows at once
+// whether a faster version still reads the same bytes
 int main(int c, char **v) { cpu_set_t cs; CPU_ZERO(&cs); CPU_SET(atoi(v[3]), &cs); sched_setaffinity(0, sizeof cs, &cs); Tables T(v[1]); auto D = std::make_unique<Decoder>(T); D->mix20 = 9; D->lock_shift = 2; D->bits_hint = 2; if (getenv("EQ")) D->EQ = atoi(getenv("EQ"));
   constexpr int BB = 7 * 32768; FILE *f = fopen(v[2], "rb"); std::vector<int8_t> b(60 * BB); int nb = int(fread(b.data(), BB, 60, f)); if (c > 4) nb = std::min(nb, atoi(v[4])); std::vector<uint64_t> w(32768); int good = 0, n = 0; uint32_t crc = 2166136261u; auto h8 = [&](const std::vector<uint8_t> &d) { for (uint8_t x : d) crc = (crc ^ x) * 16777619u; }; if (getenv("NOISE")) { const double sd = atof(getenv("NOISE")); uint64_t u = 88172645463325252ull; auto rn = [&] { u ^= u << 13; u ^= u >> 7; u ^= u << 17; return double(u >> 11) / 9007199254740992.0; }; for (size_t i = 0; i + 1 < size_t(nb) * BB; i += 2) { const double m = sd * std::sqrt(-2 * std::log(rn() + 1e-300)), t = 2 * M_PI * rn(); b[i] = int8_t(std::clamp(std::lround(b[i] + m * std::cos(t)), -127l, 127l)); b[i + 1] = int8_t(std::clamp(std::lround(b[i + 1] + m * std::sin(t)), -127l, 127l)); } }   // same noise for every version
   double pre = 0, all = tnow();

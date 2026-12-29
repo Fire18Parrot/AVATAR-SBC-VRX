@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// the values of a receiver that has never been set. power 3 = 6 mW, band 4 = Raceband
 Conf conf = {.bright = 100, .scale = 100, .info = 1, .fcosd = 1, .power = 3, .band = 4};
+// the usual 5.8 GHz FPV table, same numbers on every analog VTX. 5645 (E4) lies in the weather radar band (5600 - 5650): we only receive
 static const short MHZ[5][8] = {{5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725}, {5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866}, {5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945}, {5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880}, {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917}};
 int ui_mhz(void) { return MHZ[conf.band][conf.chan]; }
 void ui_tuned(int m) { if (ui_mhz() == m) return; for (int b = 0; b < 5; b++) for (int c = 0; c < 8; c++) if (MHZ[b][c] == m) { conf.band = b; conf.chan = c; return; } }
@@ -19,17 +21,21 @@ static char fontname[16][40]; static const char *fontopt[16]; static int nfont; 
 static int view, rail, inside, page = P_STATUS, sel, top, edit, qsel, bsel, confirm = -1;
 int ui_open(void) { return view != V_NONE; }
 #define N(a) (int)(sizeof(a) / sizeof(*(a)))
+// Everything below counts in pixels of a 1080 line screen and is scaled as a whole. Places and sizes are set by eye [G]
 // ---- drawing helpers. The design is made for 1080 lines.
 static cairo_t *g;
 typedef struct { double r, g, b, a; } Col;
 static const Col WHITE = {1, 1, 1, 1}, GOLD = {1, .80, 0, 1}, GREY = {.62, .64, .65, 1}, DIM = {.40, .42, .43, 1}, PANEL = {.078, .094, .098, .93}, BLACK = {0, 0, 0, .96}, RED = {.95, .23, .18, 1}, ORANGE = {1, .53, .10, 1}, GREEN = {.36, .82, .35, 1}, LINE = {1, 1, 1, .09};
+// one picture at a time is drawn, so the context may be a global one: it would otherwise be the first argument of every function here
 static void col(Col c) { cairo_set_source_rgba(g, c.r, c.g, c.b, c.a); }
 static void rr(double x, double y, double w, double h, double r) { cairo_new_sub_path(g); cairo_arc(g, x + w - r, y + r, r, -M_PI / 2, 0); cairo_arc(g, x + w - r, y + h - r, r, 0, M_PI / 2); cairo_arc(g, x + r, y + h - r, r, M_PI / 2, M_PI); cairo_arc(g, x + r, y + r, r, M_PI, 1.5 * M_PI); cairo_close_path(g); }
 static void box(double x, double y, double w, double h, double r, Col c) { rr(x, y, w, h, r); col(c); cairo_fill(g); }
 static void frame(double x, double y, double w, double h, double r) { rr(x + 2, y + 2, w - 4, h - 4, r); col(BLACK); cairo_fill_preserve(g); col(GOLD); cairo_set_line_width(g, 4); cairo_stroke(g); }
+// both fonts are variable ones: one file, any weight. No hinting: the text is scaled anyway
 static void font(cairo_font_face_t *f, double size, int weight) { char v[24]; snprintf(v, sizeof v, "wght=%d", weight); cairo_set_font_face(g, f); cairo_set_font_size(g, size); cairo_font_options_t *o = cairo_font_options_create(); cairo_font_options_set_variations(o, v); cairo_font_options_set_antialias(o, CAIRO_ANTIALIAS_GRAY); cairo_font_options_set_hint_style(o, CAIRO_HINT_STYLE_NONE); cairo_set_font_options(g, o); cairo_font_options_destroy(o); }
 static double width(const char *t) { cairo_text_extents_t e; cairo_text_extents(g, t, &e); return e.x_advance; }
 static double text(double x, double y, int al, const char *t) { const double w = width(t); cairo_move_to(g, x - (al == 1 ? w / 2 : al == 2 ? w : 0), y); cairo_show_text(g, t); cairo_new_path(g); return w; }   // al 0 left, 1 middle, 2 right
+// & 0xc0 == 0x80: never cut through the middle of a UTF-8 character
 static void fit(double x, double y, double max, const char *t) { char b[128]; snprintf(b, sizeof b, "%s", t); int n = (int)strlen(b); while (n > 4 && width(b) > max) { n--; while (n > 1 && (b[n] & 0xc0) == 0x80) n--; snprintf(b + n, sizeof b - (size_t)n, "\xe2\x80\xa6"); } text(x, y, 0, b); }
 static void poly(const double *p, int n) { for (int i = 0; i < n; i++) (i ? cairo_line_to : cairo_move_to)(g, p[2 * i], p[2 * i + 1]); cairo_close_path(g); }
 // ---- icons, in a 48 x 48 field around (x, y)
@@ -38,6 +44,7 @@ static void icon(int k, double x, double y, double s, Col c) {
   cairo_save(g); cairo_translate(g, x, y); cairo_scale(g, s, s); col(c); cairo_set_line_width(g, 4); cairo_set_line_cap(g, CAIRO_LINE_CAP_ROUND); cairo_set_line_join(g, CAIRO_LINE_JOIN_ROUND); cairo_set_fill_rule(g, CAIRO_FILL_RULE_EVEN_ODD);
   switch (k) {
   case I_STATUS: cairo_rectangle(g, -20, 2, 10, 18); cairo_rectangle(g, -5, -20, 10, 40); cairo_rectangle(g, 10, -8, 10, 28); cairo_fill(g); break;
+  // 0 .. 7 radians is more than a full circle: cairo then simply closes it
   case I_ALBUM: rr(-23, -18, 46, 36, 5); { const double p[] = {-17, 12, -7, -4, 1, 7, 6, 1, 13, 12}; poly(p, 5); } cairo_new_sub_path(g); cairo_arc(g, 12, -8, 4, 0, 7); cairo_fill(g); break;
   case I_TRANS: { const double p[] = {-23, -3, -9, -18, -9, -9, 23, -9, 23, -3}, q[] = {23, 5, 9, 20, 9, 11, -23, 11, -23, 5}; poly(p, 5); poly(q, 5); cairo_fill(g); break; }
   case I_SET: for (int i = 0; i < 6; i++) { const double a = M_PI / 3 * i + M_PI / 6; (i ? cairo_line_to : cairo_move_to)(g, 23 * cos(a), 23 * sin(a)); } cairo_close_path(g); cairo_new_sub_path(g); cairo_arc(g, 0, 0, 8, 0, 7); cairo_fill(g); break;
@@ -54,35 +61,44 @@ static void icon(int k, double x, double y, double s, Col c) {
 }
 static void chevron(double x, double y, double d, Col c) { col(c); cairo_set_line_width(g, 4); cairo_move_to(g, x, y - 10); cairo_line_to(g, x + d, y); cairo_line_to(g, x, y + 10); cairo_stroke(g); }
 static void updown(double x, double y, Col c) { col(c); const double p[] = {x - 9, y - 4, x, y - 15, x + 9, y - 4}, q[] = {x - 9, y + 4, x, y + 15, x + 9, y + 4}; poly(p, 3); poly(q, 3); cairo_fill(g); }
+// the menu's switch
 static void toggle(double x, double y, int on) { box(x, y - 18, 68, 36, 18, on ? GOLD : DIM); cairo_arc(g, x + (on ? 50 : 18), y, 14, 0, 7); col(WHITE); cairo_fill(g); }
 static void slider(double x, double y, double w, double f, int hot) { box(x, y - 13, w, 26, 4, (Col){.32, .34, .35, 1}); if (f > .02) box(x, y - 13, w * (f > 1 ? 1 : f), 26, 4, hot ? GOLD : WHITE); }
 // ---- rows of the panel
 enum { R_INFO, R_NAV, R_TOGGLE, R_CHOICE, R_SLIDE, R_ACT, R_ALERT, R_NOTE };
+// one kind of row for everything, filled anew for each drawing: keys and drawing then always see the same list
 typedef struct { int type, id, *v, lo, hi, step, icon; Col c; const char *const *opt; char l[96], r[64]; } Row;
+// 64: 60 recordings and a few more
 static Row R[64]; static int nr;
 static Row *row(int type, const char *l) { Row *r = &R[nr < 63 ? nr++ : 63]; memset(r, 0, sizeof *r); r->type = type; snprintf(r->l, sizeof r->l, "%s", l); r->c = WHITE; return r; }
 #define INFO(l, ...) do { Row *q_ = row(R_INFO, l); snprintf(q_->r, sizeof q_->r, __VA_ARGS__); } while (0)
 static void alert(int k, Col c, const char *t) { Row *r = row(R_ALERT, t); r->icon = k; r->c = c; }
 static void hms(char *b, size_t n, long s) { if (s >= 3600) snprintf(b, n, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60); else snprintf(b, n, "%02ld:%02ld", s / 60, s % 60); }
 static const char *const MODE[] = {"Avatar", "Analog"}, *const BAND[] = {"A", "B", "E", "F (Fatshark)", "R (Raceband)"}, *const CHAN[] = {"1", "2", "3", "4", "5", "6", "7", "8"};
+// POWER: 1 mW x 10^(dBm / 10) of the steps in ui_power(), rounded. VPOW: [C] the VTX's own steps, see rx/command.h
 static const char *const ASP[] = {"16:9", "4:3"}, *const GRID[] = {"Off", "Thirds", "Diagonals"}, *const HUD[] = {"Off", "Basic", "Normal", "Detailed", "Everything"}, *const SIDE[] = {"Right", "Left"}, *const LOSS[] = {"Off", "1 %", "5 %", "10 %", "30 %"}, *const GAIN[] = {"Automatic", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}, *const RATE[] = {"Automatic", "10 Mbps", "20 Mbps", "30 Mbps"}, *const POWER[] = {"1 mW", "2 mW", "3 mW", "6 mW", "13 mW", "25 mW", "32 mW"}, *const VPOW[] = {"Leave as it is", "25 mW", "200 mW", "300 mW", "500 mW", "600 mW"}, *const VSTB[] = {"Leave as it is", "Low until armed", "Full power at once"}, *const PAT[] = {"Off", "Geometry", "Color bars", "Black", "White"};
 int ui_loss(void) { static const int l[] = {0, 10, 50, 100, 300}; return l[conf.t_loss]; }
+// the menu's 1, 2, 3 are the radio's steps 2, 3, 4 (QPSK, 16QAM, 64QAM). Step 5 is left out: [M] it gives less video
 int ui_rate(void) { return conf.rate ? conf.rate + 1 : 0; }
+// 15 dBm: the chip maker's own limit for this kind of packet [C]
 int ui_power(void) { static const int d[] = {0, 3, 5, 8, 11, 14, 15}; return d[conf.power]; }      // dBm at the antenna socket. 11 dBm and a 3 dBi antenna are 25 mW EIRP
 int ui_vpower(void) { static const int d[] = {0, 10, 19, 21, 23, 24}; return d[conf.vpower]; }
 int ui_gain(void) { return conf.t_gain ? conf.t_gain + 2 : 0; }
 static const char *modn(int b) { return b == 2 ? "QPSK" : b == 4 ? "16QAM" : b == 6 ? "64QAM" : "\xe2\x80\x93"; }
 static const char *build(const Stat *s) { nr = 0; char b[64]; switch (page) {
+  // 85 %: [M] a good link gives 98 % or more. 80 degrees: [G]; the kernel slows down from 60 on
   case P_STATUS: if (s->link == 0) alert(I_WARN, ORANGE, s->x->analog ? s->x->ana_busy ? "Changing the channel" : "No analog signal on this channel" : "Searching for the air unit"); if (s->link == 2) alert(I_WARN, RED, "Video signal lost"); if (s->link == 1 && s->x->good < s->blocks_max * 85 / 100) alert(I_WARN, ORANGE, "Weak video signal"); if (s->temp > 80) alert(I_WARN, ORANGE, "Receiver is hot. Improve the cooling"); if (s->free_gb < 1) alert(I_WARN, ORANGE, "Storage is almost full"); if (!nr) alert(I_OK, GREEN, "Everything is working normally");
     INFO("Picture", "%.0f fps", s->fps); if (s->x->analog) INFO("Channel", "%c%d   %d MHz", "ABEFR"[conf.band], conf.chan + 1, ui_mhz()); else INFO("Bitrate", "%.1f Mbps", s->x->mbps); if (s->x->tel_n) INFO("Air unit", "%.1f V   %.0f \xc2\xb0""C", s->x->vtx_v, s->x->vtx_t); INFO("Receiver temperature", "%.0f \xc2\xb0""C", s->temp); hms(b, sizeof b, s->up); INFO("Running for", "%s", b); return s->x->analog ? "Analog video" : "Avatar air unit";
   case P_ALBUM: if (!s->clips) row(R_NOTE, "No recordings yet. Start one in the quick bar."); for (int i = 0; i < s->clips && i < 60; i++) { Row *r = row(R_ACT, s->clip[i].name); r->id = C_PLAY; r->lo = i; hms(b, sizeof b, s->clip[i].secs); snprintf(r->r, sizeof r->r, "%s   %.0f MB", b, s->clip[i].bytes / 1e6); } return "Album";
   case P_TRANS: if (s->x->analog) { Row *r = row(R_CHOICE, "Band"); r->v = &conf.band; r->hi = 4; r->opt = BAND; r = row(R_CHOICE, "Channel"); r->v = &conf.chan; r->hi = 7; r->opt = CHAN; INFO("Frequency", "%d MHz", ui_mhz());
       INFO("Signal", "%s", s->x->ana_busy || s->x->ana_mhz != ui_mhz() ? "changing channel" : s->link == 1 ? s->x->ana_pal ? "PAL" : "NTSC" : "none"); if (s->link == 1) { INFO("Lines received", "%d %%", s->x->good * 100 / (s->blocks_max ? s->blocks_max : 1)); INFO("Colour", "%s", s->x->ana_burst > .12f ? "yes" : "no"); } INFO("Receive gain", "%d", s->x->gain); INFO("Network video", "10.55.0.1:8080"); return "Transmission"; }
+    // the letters are the steps of rx/avatar/bindflow.h
     { const int b = s->x->bind, st = s->x->bind_step; const char *w = s->x->bind_note; Row *r = row(R_ACT, b == 1 ? "Stop binding" : "Bind an air unit"); r->id = C_BIND; r->hi = 1; if (s->x->vtx_id && b != 1) snprintf(r->r, sizeof r->r, "%08x", s->x->vtx_id);
     if (b == 1) alert(I_WARN, ORANGE, st == 'a' ? "Press the bind button on the air unit" : st < 'd' ? "Found the air unit, binding" : st == 'd' ? "Waiting until the air unit has restarted" : "Checking the picture");
     if (b == 2) alert(I_OK, GREEN, strcmp(w, "not_saved") ? strcmp(w, "no_restart") ? "Air unit bound" : "This air unit was bound already" : "Bound, but not saved: storage error");
     if (b == 3) alert(I_WARN, RED, !strcmp(w, "no_reply") ? "No air unit answered" : !strcmp(w, "two_vtx") ? "Two air units in bind mode. Switch one off" : !strcmp(w, "cancelled") ? "Binding stopped" : "Lost the air unit. Try again");
 } { Row *r = row(R_CHOICE, "Video rate"); r->v = &conf.rate; r->hi = 3; r->opt = RATE; r = row(R_CHOICE, "Transmit power"); r->v = &conf.power; r->hi = 6; r->opt = POWER; r = row(R_CHOICE, "Air unit power"); r->v = &conf.vpower; r->hi = 5; r->opt = VPOW; r = row(R_CHOICE, "Air unit standby"); r->v = &conf.vstandby; r->hi = 2; r->opt = VSTB; }
+  // 5839: the only channel this receiver knows so far
   if ((conf.vpower || conf.vstandby) && s->x->vtx_set) INFO("Air unit settings", "%s", s->x->vtx_set == 1 ? "sending" : s->x->vtx_set == 2 ? "confirmed" : "no answer"); if (s->x->tel_n) INFO("Air unit hears us", "%.0f dB", s->x->vtx_snr); INFO("Channel", "%d MHz", 5839); INFO("Bandwidth", "20 MHz"); INFO("Modulation", "%s%s", modn(s->x->bits), s->x->bits == 6 ? s->x->rate == 5 ? " 2/3" : " 1/2" : ""); INFO("Radio blocks", "%d of %d / s", s->x->good, s->blocks_max); INFO("Signal quality", "%.0f dB", s->x->snr); INFO("Receive level", "%.0f %%, gain step %d", s->x->level / 1.27, s->x->gain); INFO("Radio to picture", "%.0f ms", s->delay); if (s->x->viewers) INFO("Network video", "%d watching", s->x->viewers); else INFO("Network video", "10.55.0.1:8080"); return "Transmission";
   case P_SET: { Row *m = row(R_CHOICE, "Video system"); m->v = &conf.mode; m->hi = 1; m->opt = MODE; static const struct { const char *l; int p; } T[] = {{"Control", P_CTRL}, {"Camera", P_CAM}, {"Display", P_DISP}, {"Debug", P_DEBUG}, {"About", P_ABOUT}}; for (int i = 0; i < N(T); i++) row(R_NAV, T[i].l)->id = T[i].p; return "Settings"; }
   case P_CAM: { Row *r = row(R_TOGGLE, "Record on signal"); r->v = &conf.autorec; r = row(R_CHOICE, "Gridlines"); r->v = &conf.grid; r->hi = 2; r->opt = GRID; INFO("Recording format", s->x->analog ? "H.265 %dp" : "H.265 720p", s->x->ana_pal ? 576 : 480); INFO("Free storage", "%.1f GB", s->free_gb); return "Camera"; }
@@ -98,22 +114,27 @@ static void go(int p) { page = p; sel = top = edit = 0; confirm = -1; }
 // ---- quick bar and value bar
 enum { Q_REC, Q_GRID, Q_OSD, Q_CROSS, Q_SCALE, Q_BRIGHT, QN };
 static const char *const QL[] = {"Record", "Gridlines", "Receiver Information", "Center Marker", "Display Scaling", "Brightness"}; static const int QI[] = {I_CAMERA, I_GRID, I_OSD, I_CROSS, I_ZOOM, I_SUN};
+// settings are saved with every step: there is no "OK" that could be forgotten before the power goes
 static int step(int *v, int d, int lo, int hi) { const int o = *v; *v += d; if (*v < lo) *v = lo; if (*v > hi) *v = hi; return *v != o ? C_SAVE : C_NONE; }
 static struct { const char *l; int *v, lo, hi, st; const char *const *opt; } B[] = {{"Brightness", &conf.bright, 20, 100, 5, 0}, {"Scaling", &conf.scale, 60, 100, 5, 0}, {"Aspect", &conf.aspect, 0, 1, 1, ASP}, {"Grid", &conf.grid, 0, 2, 1, GRID}, {"Marker", &conf.cross, 0, 1, 1, 0}, {"Details", &conf.hud, 0, 4, 1, HUD}};
+// Forward, back, left, right, press: everything must work with five keys, because that is what goggles have
 int ui_key(int k, const Stat *s, int *arg) {
   *arg = 0; if (k == K_REC) return C_REC; if (k == K_NONE) return C_NONE;
+  // while a recording plays every key but these does nothing, so that nobody changes a setting blind
   if (s->play) { if (k == K_BACK || k == K_OK) return C_STOPPLAY; return C_NONE; }
   switch (view) {
   case V_NONE: if (k == K_OK || k == K_RIGHT) { view = V_MENU; rail = inside = 0; go(P_STATUS); } else if (k == K_UP) view = V_BAR; else if (k == K_DOWN) view = V_QUICK; return C_NONE;
   case V_QUICK: if (k == K_BACK || k == K_UP) { view = V_NONE; return C_NONE; } if (qsel == Q_BRIGHT && edit) { if (k == K_OK || k == K_DOWN) { edit = 0; return C_NONE; } return step(&conf.bright, k == K_RIGHT ? 5 : -5, 20, 100); }
     if (k == K_LEFT && qsel) qsel--; if (k == K_RIGHT && qsel < QN - 1) qsel++; if (k != K_OK) return C_NONE;
     switch (qsel) { case Q_REC: return C_REC; case Q_GRID: conf.grid = (conf.grid + 1) % 3; break; case Q_OSD: conf.info ^= 1; break; case Q_CROSS: conf.cross ^= 1; break; case Q_SCALE: conf.scale = conf.scale <= 70 ? 100 : conf.scale - 10; break; case Q_BRIGHT: edit = 1; return C_NONE; } return C_SAVE;
+  // to be left at once with one key: in the air the bar is in the way
   case V_BAR: if (k == K_BACK) { view = V_NONE; edit = 0; return C_NONE; } if (k == K_LEFT && bsel) { bsel--; edit = 0; } if (k == K_RIGHT && bsel < N(B)) { bsel++; edit = 0; } if (!bsel) { if (k == K_OK) return C_REC; if (k == K_DOWN) view = V_NONE; return C_NONE; }
     if (k == K_OK) { edit ^= 1; return C_NONE; } if (k == K_UP || k == K_DOWN) { if (!edit) { if (k == K_DOWN) view = V_NONE; return C_NONE; } return step(B[bsel - 1].v, (k == K_UP ? 1 : -1) * B[bsel - 1].st, B[bsel - 1].lo, B[bsel - 1].hi); } return C_NONE; }
   // menu
   if (!inside) { if (k == K_BACK || k == K_LEFT) { view = V_NONE; return C_NONE; } if (k == K_UP && rail) go(--rail); if (k == K_DOWN && rail < 3) go(++rail); if (k == K_OK || k == K_RIGHT) { inside = 1; sel = top = 0; } return C_NONE; }
   build(s); if (sel >= nr) sel = nr - 1; Row *r = &R[sel];
   if (edit) { if (k == K_OK || k == K_BACK) { edit = 0; return C_NONE; } return step(r->v, (k == K_RIGHT || k == K_UP ? 1 : -1) * r->step, r->lo, r->hi); }
+  // restart, switch off, stop: a second press is asked for
   if (confirm >= 0) { const int ok = k == K_OK; confirm = -1; return ok ? r->id : C_NONE; }
   if (k == K_UP && sel) sel--; if (k == K_DOWN && sel < nr - 1 && can(&R[sel + 1])) sel++;
   if (k == K_BACK || k == K_LEFT) { if (page > P_SET) { const int o = page; go(P_SET); sel = o - P_CTRL + 1; } else { inside = 0; sel = top = 0; } return C_NONE; }
@@ -123,6 +144,7 @@ int ui_key(int k, const Stat *s, int *arg) {
 static void menu(double W, const Stat *s) { (void)W; const double x = 128, y = 90, h = 860, px = 356, pw = 700, hh = 82, rh = 122; static const char *const L[] = {"Status", "Album", "Transmission", "Settings"};
   box(x, y, 210, h, 8, PANEL); for (int i = 0; i < 4; i++) { const double cy = y + 76 + i * 210; const Col c = i == rail ? GOLD : WHITE; if (i == rail && !inside) frame(x, cy - 72, 210, 162, 8); icon(I_STATUS + i, x + 105, cy, 1.05, c); font(sans, 29, 400); col(c); text(x + 105, cy + 66, 1, L[i]); }
   box(px, y, pw, h, 8, PANEL); const char *t = build(s); if (sel >= nr) sel = nr ? nr - 1 : 0; font(sans, 31, 700); col(WHITE); text(px + pw / 2, y + 52, 1, t); if (page > P_SET) chevron(px + 38, y + 41, -11, GREY);
+  // 122 / 92 / 104: row heights, by eye
   const int vis = (int)((h - hh) / rh); if (sel < top) top = sel; if (sel >= top + vis) top = sel - vis + 1; const int small = page == P_TRANS || page == P_STATUS || page == P_ABOUT || page == P_DISP || page == P_DEBUG; const double q = small ? 92 : 104; const int fitn = (int)((h - hh - 8) / q); if (sel >= top + fitn) top = sel - fitn + 1;
   for (int i = top; i < nr && i < top + fitn; i++) { Row *r = &R[i]; const double ry = y + hh + (i - top) * q, cy = ry + q / 2; const int hot = inside && i == sel && can(r); if (hot) frame(px, ry, pw, q, 6); else if (i > top) { col(LINE); cairo_rectangle(g, px + 32, ry, pw - 64, 1.5); cairo_fill(g); }
     double tx = px + 34; if (r->type == R_ALERT) { icon(r->icon, px + 52, cy, .72, r->c); tx = px + 98; }
@@ -141,6 +163,7 @@ static void bar(double W, double H, const Stat *s) { const double cw = 218, x = 
   if (!bsel) frame(x, y, 196, h, 8); else box(x, y, 196, h, 8, PANEL); box(x + 18, y + 27, 160, 76, 38, (Col){.25, .27, .28, 1}); cairo_arc(g, x + 140, y + 65, 36, 0, 7); col(s->rec ? RED : WHITE); cairo_fill(g); icon(I_CAMERA, x + 140, y + 65, .85, s->rec ? WHITE : (Col){.05, .05, .05, 1}); font(sans, 26, 600); col(s->rec ? RED : GREY); text(x + 62, y + 74, 1, "REC");
   const double bx = x + 204; box(bx, y, N(B) * cw, h, 8, PANEL);
   for (int i = 0; i < N(B); i++) { const double cx = bx + i * cw; const int hot = bsel == i + 1; if (hot) frame(cx, y, cw, h, 8); char v[32]; if (B[i].opt) snprintf(v, sizeof v, "%s", B[i].opt[*B[i].v]); else if (B[i].hi == 1) snprintf(v, sizeof v, "%s", *B[i].v ? "On" : "Off"); else snprintf(v, sizeof v, "%d %%", *B[i].v); font(sans, 28, 400); col(GREY); text(cx + 24, y + 50, 0, B[i].l); font(sans, 32, 500); col(hot && edit ? GOLD : WHITE); text(cx + 24, y + 98, 0, v); updown(cx + cw - 28, y + 86, hot && edit ? GOLD : GREY); } }
+// the shadow is drawn as a second text: a blur costs too much per picture
 // flight information: slanted, white with a shadow, readable on any picture
 static double osd(double x, double y, int al, double size, Col c, const char *t) { font(race, size, 800); const double w = width(t); x -= al == 1 ? w / 2 : al == 2 ? w : 0; cairo_set_source_rgba(g, 0, 0, 0, .55); cairo_move_to(g, x + 2, y + 3); cairo_show_text(g, t); col(c); cairo_move_to(g, x, y); cairo_show_text(g, t); cairo_new_path(g); return w; }
 // ---- details: the higher the level, the more values
@@ -148,8 +171,11 @@ typedef struct { char l[28], v[40]; int lv, head; Col c; } Val; static Val V[64]
 static void val(int lv, Col c, const char *l, const char *f, ...) { if (lv > conf.hud || nv >= 64) return; Val *q = &V[nv++]; q->lv = lv; q->head = 0; q->c = c; snprintf(q->l, sizeof q->l, "%s", l); va_list a; va_start(a, f); vsnprintf(q->v, sizeof q->v, f, a); va_end(a); }
 static void head(int lv, const char *l) { val(lv, GOLD, l, " "); if (lv <= conf.hud) V[nv - 1].head = 1; }
 static void graph(double x, double y, double w, double h, const float *v, int n, double lo, double hi, Col c, const char *l) { box(x, y, w, h, 4, (Col){1, 1, 1, .07}); if (n > 1) { for (int i = 0; i < n; i++) { double q = (v[HIST - n + i] - lo) / (hi - lo); q = q < 0 ? 0 : q > 1 ? 1 : q; (i ? cairo_line_to : cairo_move_to)(g, x + w * (HIST - n + i) / (HIST - 1), y + h - 3 - q * (h - 6)); } col(c); cairo_set_line_width(g, 2.5); cairo_set_line_join(g, CAIRO_LINE_JOIN_ROUND); cairo_stroke(g); } font(sans, 17, 500); col(GREY); text(x + 8, y + h - 8, 0, l); }
+// works for both directions: "warn" below "bad" means a high value is bad
 static Col lim(double v, double warn, double bad) { return bad > warn ? (v >= bad ? RED : v >= warn ? ORANGE : WHITE) : (v <= bad ? RED : v <= warn ? ORANGE : WHITE); }
 static void hud(double W, const Stat *s) { const Shared *x = s->x; nv = 0; char b[64]; const double m = s->blocks_max; const int slow = s->slow;
+  // the limits for orange and red in here are guesses [G], except: signal quality 5 and 3.5 dB (QPSK needs 2.5 in [M] docs/RESEARCH.md), temperature as
+  // above
   if (x->analog) { head(2, "Analog video"); val(1, WHITE, "Channel", "%c%d, %d MHz", "ABEFR"[conf.band], conf.chan + 1, ui_mhz()); val(1, lim(x->good, m * .85, m * .5), "Lines received", "%.0f %%", x->good * 100 / m); val(1, lim(s->delay, 50, 100), "Radio to picture", "%.0f ms", s->delay);
     val(2, WHITE, "Standard", "%s", s->link == 1 ? x->ana_pal ? "PAL" : "NTSC" : "\xe2\x80\x93"); val(2, WHITE, "Level / gain step", "%.0f %% / %d", x->level / 1.27, x->gain); val(3, WHITE, "Colour carrier", "%.2f", x->ana_burst); val(3, lim(x->ana_jitter, .6, 2), "Line jitter", "%.2f", x->ana_jitter); val(3, lim(x->clip, .02, .1), "Clipped samples", "%.1f %%", x->clip * 100); }
   else {
@@ -165,18 +191,22 @@ static void hud(double W, const Stat *s) { const Shared *x = s->x; nv = 0; char 
   double hc[2] = {0, gh ? 3 * (gh + 8) + 8 : 0}; for (int i = 0; i < nv; i++) hc[i >= br] += rh + (V[i].head && i && i != br ? 6 : 0); if (!two) hc[1] = 0; const double h = 22 + (hc[0] > hc[1] ? hc[0] : hc[1]); double y = 70;
   box(px, 60, tw, h, 8, (Col){.03, .04, .045, .72}); for (int i = 0; i < nv; i++) { const double cx = px + (i >= br ? w : 0); if (i == br) y = 70; else if (V[i].head && i) y += 6; y += rh; font(sans, fs, V[i].head ? 700 : 400); col(V[i].head ? GOLD : (Col){.76, .78, .79, 1}); text(cx + 16, y - 6, 0, V[i].l); if (V[i].head) continue; font(sans, fs, 600); col(V[i].c); text(cx + w - 16, y - 6, 2, V[i].v); }
   if (gh) { y += 8; graph(px + w + 12, y, w - 24, gh, s->hist_link, s->nhist, 0, m, GREEN, x->analog ? "Lines received, last minute" : "Radio blocks, last minute"); graph(px + w + 12, y + gh + 8, w - 24, gh, s->hist_temp, s->nhist, 40, 100, ORANGE, "Temperature, 40 to 100 \xc2\xb0""C"); graph(px + w + 12, y + 2 * (gh + 8), w - 24, gh, s->hist_cpu, s->nhist, 0, 100, WHITE, "CPU, 0 to 100 %"); } }
+// for setting up a display: the grid shows cut-off edges, circles show a wrong aspect ratio, the bars the colours and the steps of grey
 static void pattern(double W, double H) { if (conf.t_pat == 2) { static const double c[8][3] = {{1, 1, 1}, {1, 1, 0}, {0, 1, 1}, {0, 1, 0}, {1, 0, 1}, {1, 0, 0}, {0, 0, 1}, {0, 0, 0}}; for (int i = 0; i < 8; i++) { cairo_set_source_rgb(g, c[i][0], c[i][1], c[i][2]); cairo_rectangle(g, W * i / 8, 0, W / 8 + 1, H * .75); cairo_fill(g); } for (int i = 0; i < 32; i++) { cairo_set_source_rgb(g, i / 31., i / 31., i / 31.); cairo_rectangle(g, W * i / 32, H * .75, W / 32 + 1, H * .25); cairo_fill(g); } return; }
   const double v = conf.t_pat == 4; cairo_set_source_rgb(g, v, v, v); cairo_paint(g); if (conf.t_pat != 1) return; col(WHITE); cairo_set_line_width(g, 2); for (double x = W / 2; x < W; x += 60) for (int k = -1; k < 2; k += 2) { cairo_move_to(g, W / 2 + k * (x - W / 2), 0); cairo_rel_line_to(g, 0, H); } for (double y = 0; y < H / 2; y += 60) for (int k = -1; k < 2; k += 2) { cairo_move_to(g, 0, H / 2 + k * y); cairo_rel_line_to(g, W, 0); } cairo_set_source_rgba(g, 1, 1, 1, .35); cairo_stroke(g);
   col(GOLD); cairo_set_line_width(g, 4); cairo_arc(g, W / 2, H / 2, H / 2 - 4, 0, 7); cairo_stroke(g); for (int i = 0; i < 4; i++) { cairo_arc(g, i & 1 ? W - 120 : 120, i & 2 ? H - 120 : 120, 110, 0, 7); cairo_stroke(g); } col(WHITE); cairo_rectangle(g, 2, 2, W - 4, H - 4); cairo_stroke(g); }
 static void info(double W, double H, const Stat *s) { if (conf.info && !(conf.fcosd && (s->x->osd_cols || conf.t_osd))) { const double y = H - 72; char b[48]; double x = 130; const double q = s->link == 1 ? (double)s->x->good / (s->blocks_max ? s->blocks_max : 1) : 0; const Col sc = q < .5 ? RED : q < .85 ? ORANGE : WHITE;
   { const double p[] = {x + 14, y - 46, x + 80, y - 46, x + 66, y + 14, x, y + 14}; cairo_translate(g, 2, 3); poly(p, 4); cairo_set_source_rgba(g, 0, 0, 0, .5); cairo_fill(g); cairo_translate(g, -2, -3); poly(p, 4); col(WHITE); cairo_fill(g); font(race, 44, 900); cairo_set_source_rgba(g, .08, .1, .1, 1); text(x + 38, y, 1, "A"); } x += 116;
   snprintf(b, sizeof b, "%d", s->x->analog ? ui_mhz() : 5839); x += osd(x, y, 0, 38, WHITE, b) + 8; x += osd(x, y, 0, 24, WHITE, "MHz") + 48; x += osd(x, y, 0, 38, WHITE, s->link == 1 ? modn(s->x->bits) : "\xe2\x80\x93");
+  // over .97 = 5 bars: [M] a good link stays above it
   x = W - 130; snprintf(b, sizeof b, "%.0f\xc2\xb0", s->temp); x -= osd(x, y, 2, 38, s->temp > 80 ? ORANGE : WHITE, b) + 44; x -= osd(x, y, 2, 24, WHITE, "ms") + 6; snprintf(b, sizeof b, "%.0f", s->delay); x -= osd(x, y, 2, 38, WHITE, b) + 44;
   if (!s->x->analog) { x -= osd(x, y, 2, 24, WHITE, "Mbps") + 6; snprintf(b, sizeof b, "%.1f", s->x->mbps); x -= osd(x, y, 2, 38, WHITE, b) + 44; } { const int n = q <= 0 ? 0 : q > .97 ? 5 : q > .9 ? 4 : q > .75 ? 3 : q > .5 ? 2 : 1; for (int i = 4; i >= 0; i--) { const double bh = 12 + i * 6; Col c = i < n ? sc : (Col){1, 1, 1, .32}; cairo_rectangle(g, x - 8 + 2, y - bh + 3, 9, bh); cairo_set_source_rgba(g, 0, 0, 0, .45); cairo_fill(g); cairo_rectangle(g, x - 8, y - bh, 9, bh); col(c); cairo_fill(g); x -= 14; } x -= 8; osd(x, y, 2, 24, WHITE, "HD"); }
   }
   if (s->rec) { char t[24]; hms(t, sizeof t, s->rec_s); const double rx = conf.hud && !conf.hudpos ? 130 : W - 130, w = osd(rx + (rx < W / 2 ? 34 : 0), 118, rx < W / 2 ? 0 : 2, 36, WHITE, t); cairo_arc(g, rx < W / 2 ? rx + 11 : rx - w - 28, 105, 11, 0, 7); col(RED); cairo_fill(g); }
   if (s->link != 1 && !s->play && view != V_MENU) { const char *t = s->link ? "Signal lost" : "Searching for signal"; font(sans, 34, 600); const double w = width(t) + 130, cx = conf.hud > 3 ? conf.hudpos ? (W + 60 + 732) / 2 : (W - 60 - 732) / 2 : W / 2;   /* beside the big panel */ box(cx - w / 2, H / 2 - 44, w, 88, 8, PANEL); icon(I_WARN, cx - w / 2 + 48, H / 2, .8, s->link ? RED : ORANGE); font(sans, 34, 600); col(WHITE); text(cx - w / 2 + 88, H / 2 + 12, 0, t); } }
 void ui_draw(cairo_t *c, int Wp, int Hp, const Stat *s) { g = c; const double H = 1080, k = Hp / H, W = Wp / k; cairo_save(g); cairo_set_operator(g, CAIRO_OPERATOR_SOURCE); cairo_set_source_rgba(g, 0, 0, 0, (100 - conf.bright) / 100. * .9); cairo_paint(g); cairo_set_operator(g, CAIRO_OPERATOR_OVER); cairo_scale(g, k, k); if (conf.t_pat) pattern(W, H);
+  // brightness = black drawn over the video: the display's own backlight cannot be reached from here. .9: never quite black, or nobody finds the way
+  // back
   double vh = H * conf.scale / 100, vw = vh * (conf.aspect ? 4 / 3. : 16 / 9.); if (vw > W) { vh *= W / vw; vw = W; } const double vx = (W - vw) / 2, vy = (H - vh) / 2;
   if (conf.grid) { cairo_set_source_rgba(g, 1, 1, 1, .45); cairo_set_line_width(g, 2); for (int i = 1; i < 3; i++) { cairo_move_to(g, vx + vw * i / 3, vy); cairo_line_to(g, vx + vw * i / 3, vy + vh); cairo_move_to(g, vx, vy + vh * i / 3); cairo_line_to(g, vx + vw, vy + vh * i / 3); } if (conf.grid == 2) { cairo_move_to(g, vx, vy); cairo_line_to(g, vx + vw, vy + vh); cairo_move_to(g, vx + vw, vy); cairo_line_to(g, vx, vy + vh); } cairo_stroke(g); }
   if (conf.cross) { cairo_arc(g, W / 2, H / 2, 24, 0, 7); cairo_set_line_width(g, 6); cairo_set_source_rgba(g, 0, 0, 0, .4); cairo_stroke_preserve(g); cairo_set_line_width(g, 3.5); col(WHITE); cairo_stroke(g); }
@@ -186,6 +216,8 @@ void ui_draw(cairo_t *c, int Wp, int Hp, const Stat *s) { g = c; const double H 
 static cairo_font_face_t *load(FT_Library l, const char *d, const char *n) { char p[300]; snprintf(p, sizeof p, "%s/fonts/%s", d, n); FT_Face f; if (FT_New_Face(l, p, 0, &f)) { printf("menu: font %s missing\n", p); return NULL; } return cairo_ft_font_face_create_for_ft_face(f, 0); }
 // ---- flight controller OSD. Font files: PNG or BMP (16 characters a row, or 256/512 below each other; 2:3; grey 7f7f7f = transparent) and Betaflight's .mcm; all become one picture with 16 x 32 characters
 static char dir_[200]; static cairo_surface_t *glyphs, *cut; static int gw, gh, cw_, ch_;
+// the font formats and the grey 7f7f7f are those of the HDZero goggles and Betaflight, so that existing fonts fit. 16 x 32 = 512 characters: two pages
+// of the flight controller
 static cairo_surface_t *bmp(const char *p) { FILE *f = fopen(p, "rb"); if (!f) return NULL; uint8_t h[54]; cairo_surface_t *s = NULL; if (fread(h, 1, 54, f) == 54 && h[0] == 'B' && h[1] == 'M') { int32_t w, t; uint32_t off, comp; uint16_t bpp; memcpy(&off, h + 10, 4); memcpy(&w, h + 18, 4); memcpy(&t, h + 22, 4); memcpy(&bpp, h + 28, 2); memcpy(&comp, h + 30, 4); const int up = t > 0; if (t < 0) t = -t;
     if (w > 0 && w <= 4096 && t > 0 && t <= 32768 && (bpp == 24 || bpp == 32) && (!comp || comp == 3)) { const size_t rowb = ((size_t)w * bpp / 8 + 3) & ~(size_t)3; uint8_t *r = malloc(rowb); s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, t); uint8_t *o = cairo_image_surface_get_data(s); const int st = cairo_image_surface_get_stride(s); fseek(f, off, SEEK_SET); for (int y = 0; o && y < t && fread(r, 1, rowb, f) == rowb; y++) { uint32_t *q = (uint32_t *)(o + (size_t)(up ? t - 1 - y : y) * (size_t)st); for (int x = 0; x < w; x++) { const uint8_t *c = r + x * (bpp / 8); q[x] = 0xff000000u | (uint32_t)c[2] << 16 | (uint32_t)c[1] << 8 | c[0]; } } cairo_surface_mark_dirty(s); free(r); } } fclose(f); return s; }
 static cairo_surface_t *mcm(const char *p) { FILE *f = fopen(p, "r"); if (!f) return NULL; char l[64]; cairo_surface_t *s = NULL; int n = 0; if (fgets(l, sizeof l, f) && !strncmp(l, "MAX7456", 7)) { s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 192, 576); uint8_t *o = cairo_image_surface_get_data(s); const int st = cairo_image_surface_get_stride(s);

@@ -1,3 +1,4 @@
+// Step 3 of the way to chip7.c: chip2.c + sending a packet of our own and measuring the clocks. Kept as a record.
 // runs inside the AIC8800D80: raw receive mode + fast USB. Started by message 0x402 {command, argument}
 typedef unsigned int u32; typedef unsigned short u16; typedef volatile u32 v32;
 #define R(a) (*(v32 *)(a))
@@ -53,8 +54,10 @@ static u32 stream(u32 n, u32 s) {      // n halves (819.2 us each), gapless: rec
   return US - t0;
 }
 // ---- sending: descriptor as the firmware builds it (read from the chip), everything in the packet store
+// [C] layout of the descriptors read out of the chip after an ordinary Wi-Fi packet. The magic words cafebabe, cafefade, badcab1e are the firmware's
 #define TX 0x1a8000                    // +0 descriptor, +0x60 buffer descriptor, +0x80 rate table, +0x100 packet
 #define ARG ((v32 *)0x1a0900)          // rate word, tap, mux, record mode, us before the stop, power word
+// + 4 = the checksum the chip adds itself; 0xffff0101 = tries and masks as the firmware had them, not understood
 static void tx_build(u32 len, u32 rate, u32 pwr) {
   u32 i; for (i = 0; i < 64; i++) R(TX + 4 * i) = 0;
   R(TX) = 0xcafebabe; R(TX + 12) = TX + 0x60; R(TX + 24) = len + 4; R(TX + 36) = TX + 0x80;
@@ -62,9 +65,11 @@ static void tx_build(u32 len, u32 rate, u32 pwr) {
   R(TX + 0x80) = 0xbadcab1e; R(TX + 0x84) = 2; R(TX + 0x88) = 1; R(TX + 0x90) = 0xffff0101;
   R(TX + 0x94) = rate; for (i = 1; i < 4; i++) R(TX + 0x94 + 4 * i) = rate; for (i = 0; i < 4; i++) R(TX + 0xa4 + 4 * i) = pwr;
 }
+// interrupts off: the firmware must not send in between. The recorder runs along, so the packet can be compared bit by bit [M: 0 of 9396 points wrong]
 static u32 tx_test(u32 len) {
   u32 mux = R(0x4034202c), t, e; __asm__ volatile("cpsid i");
   tx_build(len, ARG[0], ARG[5]); if (ARG[6]) R(ARG[6]) = ARG[7]; R(0x4034202c) = (mux & ~0x8fu) | ARG[2]; R(0x40342000) = ARG[1]; R(0x40342004) = ARG[3] | 1; wait(20);
+  // [C] 0x1000 = queue 3, the one the firmware uses for this kind of packet
   __asm__ volatile("dsb"); t = US; R(0x403281a8) = TX; R(0x40328180) = 0x1000; wait(ARG[4]);
   R(0x40342004) = ARG[3] | 9; until(0x40342228, 1u << 31, 0, 3000); e = R(0x40342228); R(0x40342004) = 0; R(0x40342000) = 0x10199; R(0x4034202c) = mux;
   while (!(R(TX + 60) >> 31) && US - t < 20000) ;
@@ -98,11 +103,13 @@ static u32 run(u32 c, u32 a) {
       t = US - t; OUT[0] = R(USB + 0x920); OUT[1] = R(USB + 0x928); OUT[2] = D[0].st; R(USB + 0x928) = R(USB + 0x928); R(USB + 0x81c) = im; return t;
     }
   }
+  // [M] the test that found the 240 MHz counter 0x4032011c and showed that the us clock moves in steps of 15
   if (c == 54) {                       // clocks against each other for a us: SysTick, MAC counters
     u32 sv = R(0xe000e014), sc = R(0xe000e010), t, l, v, n = 0, big = 0, m0, m1, mn = 0, ml, mb = 0; __asm__ volatile("cpsid i"); OUT[4] = sv; OUT[5] = sc;
     R(0xe000e014) = 0xffffff; R(0xe000e018) = 0; R(0xe000e010) = 5; t = US; while (US == t) ; t = US; l = R(0xe000e018); m0 = ml = R(0x4032011c); u32 tot = 0, u = t;
     while (US - t < a) { v = R(0xe000e018); tot += (l - v) & 0xffffff; l = v; m1 = R(0x4032011c); if (m1 != ml) { mn++; if (m1 - ml > mb) mb = m1 - ml; ml = m1; } if (US != u) { n++; if (US - u > big) big = US - u; u = US; } }
     v = R(0xe000e018); tot += (l - v) & 0xffffff; OUT[0] = tot; OUT[1] = n; OUT[2] = big; OUT[3] = R(0x4032011c) - m0; OUT[6] = mn; OUT[7] = mb; R(0xe000e014) = sv; R(0xe000e018) = 0; R(0xe000e010) = sc; __asm__ volatile("cpsie i"); return US - t; }
+  // 53, 52: does the recorder lose samples? [M] It stands still for about 992 us while the chip sends
   if (c == 53) {                       // samples recorded in a us (mod 32768)
     u32 mux = R(0x4034202c), t, e; __asm__ volatile("cpsid i"); R(0x4034202c) = mux & ~0x8fu; R(0x40342000) = 0x00f10010; t = US; while (US == t) ; t = US; R(0x40342004) = 0x361; while (US - t < a) ;
     R(0x40342004) = 0x369; until(0x40342228, 1u << 31, 0, 3000); e = R(0x40342228); R(0x40342004) = 0; R(0x40342000) = 0x10199; R(0x4034202c) = mux; __asm__ volatile("cpsie i"); return e; }
@@ -111,6 +118,7 @@ static u32 run(u32 c, u32 a) {
     while (US == t) ; t = US; last = R(0x40342228) & 0x7fff; OUT[0] = R(0x40342228);
     while (US - t < a) { i = R(0x40342228) & 0x7fff; if (i != last) ch++; if (i < last) w++; last = i; n++; }
     z = US - t; OUT[1] = w * 32768 + last; OUT[2] = n; OUT[3] = ch; R(0x40342004) = 0x369; until(0x40342228, 1u << 31, 0, 3000); R(0x40342004) = 0; R(0x40342000) = 0x10199; R(0x4034202c) = mux; return z; }
+  // the recording made while sending, to look at our own packet
   if (c == 51) {                       // the 128 KB recording over the raw USB path, 4 x 32 KB
     u32 im = R(USB + 0x81c), k; R(USB + 0x81c) = im & ~2u;
     for (k = 0; k < 4; k++) { u32 w = US; while (!usb_free()) if (US - w > 50000) return 0xffff0002; D[0].buf = 0x100000 + k * 32768; D[0].st = 32768 | 0x0a000000; usb_start(); }

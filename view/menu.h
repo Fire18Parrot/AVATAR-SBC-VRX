@@ -4,7 +4,7 @@
 #include <cairo.h>
 #include "../shared.h"
 enum { K_NONE, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, K_REC };
-enum { C_NONE, C_REC, C_PLAY, C_STOPPLAY, C_RESTART, C_REBOOT, C_OFF, C_SAVE, C_REDIAL, C_LINKTEST, C_REPORT, C_FONT, C_BIND };   // what the menu asks the host program to do (arg: album entry)
+enum { C_NONE, C_REC, C_PLAY, C_STOPPLAY, C_RESTART, C_REBOOT, C_OFF, C_SAVE, C_REDIAL, C_LINKTEST, C_REPORT, C_FONT, C_BIND, C_CHANNEL };   // what the menu asks the host program to do (arg: album entry)
 typedef struct { char name[64]; long bytes; int secs; } Clip;
 enum { HIST = 60 };
 typedef struct {                                                                        // filled by the host program, once per second
@@ -17,8 +17,8 @@ typedef struct {                                                                
   int test_left; char test[64], report[64];                                             // link test: seconds left, result; name of the last report
 // a plain structure and no functions back into the host: that is what lets the PC preview use made-up values
 } Stat;
-typedef struct { int bright, scale, aspect, info, fcosd, font, grid, cross, autorec, hud, hudpos, rate, power, vpower, vstandby, mode, band, chan; int t_osd, t_pat, t_loss, t_gain; } Conf;   // t_*: tests, off after a start
-extern Conf conf;                                                                       // mode: 0 Avatar, 1 analog; band 0 .. 4 = A B E F R, chan 0 .. 7
+typedef struct { int bright, scale, aspect, info, fcosd, font, grid, cross, autorec, hud, hudpos, rate, power, vpower, vstandby, mode, band, chan, avchan; int t_osd, t_pat, t_loss, t_gain; } Conf;   // t_*: tests, off after a start
+extern Conf conf;                                                                       // mode: 0 Avatar, 1 analog; band 0 .. 4 = A B E F R, chan 0 .. 7; avchan 0 .. 7 = 5735, 5770, 5805, 5839, 5695, 5700, 5745, 5878 (board/vrx.sh reads it)
 int ui_mhz(void);                                                                       // frequency of the analog channel that is set
 void ui_tuned(int mhz);                                                                 // sets band and channel from a frequency
 int ui_init(const char *dir);                                                           // fonts/ and osd/ in there

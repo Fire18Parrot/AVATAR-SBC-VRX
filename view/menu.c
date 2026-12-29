@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 // the values of a receiver that has never been set. power 3 = 6 mW, band 4 = Raceband
-Conf conf = {.bright = 100, .scale = 100, .info = 1, .fcosd = 1, .power = 3, .band = 4};
+Conf conf = {.bright = 100, .scale = 100, .info = 1, .fcosd = 1, .power = 3, .band = 4, .avchan = 3};
 // the usual 5.8 GHz FPV table, same numbers on every analog VTX. 5645 (E4) lies in the weather radar band (5600 - 5650): we only receive
 static const short MHZ[5][8] = {{5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725}, {5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866}, {5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945}, {5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880}, {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917}};
 int ui_mhz(void) { return MHZ[conf.band][conf.chan]; }
@@ -18,7 +18,7 @@ static cairo_font_face_t *sans, *race;
 enum { V_NONE, V_MENU, V_QUICK, V_BAR };
 enum { P_STATUS, P_ALBUM, P_TRANS, P_SET, P_CTRL, P_CAM, P_DISP, P_DEBUG, P_ABOUT };
 static char fontname[16][40]; static const char *fontopt[16]; static int nfont; static void setfont(void);
-static int view, rail, inside, page = P_STATUS, sel, top, edit, qsel, bsel, confirm = -1;
+static int view, rail, inside, page = P_STATUS, sel, top, edit, qsel, bsel, confirm = -1, pick = 3;   // pick: Avatar channel chosen in the menu, not yet confirmed
 int ui_open(void) { return view != V_NONE; }
 #define N(a) (int)(sizeof(a) / sizeof(*(a)))
 // Everything below counts in pixels of a 1080 line screen and is scaled as a whole. Places and sizes are set by eye [G]
@@ -74,6 +74,7 @@ static Row *row(int type, const char *l) { Row *r = &R[nr < 63 ? nr++ : 63]; mem
 #define INFO(l, ...) do { Row *q_ = row(R_INFO, l); snprintf(q_->r, sizeof q_->r, __VA_ARGS__); } while (0)
 static void alert(int k, Col c, const char *t) { Row *r = row(R_ALERT, t); r->icon = k; r->c = c; }
 static void hms(char *b, size_t n, long s) { if (s >= 3600) snprintf(b, n, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60); else snprintf(b, n, "%02ld:%02ld", s / 60, s % 60); }
+static const char *const AVMHZ[] = {"5735 MHz", "5770 MHz", "5805 MHz", "5839 MHz", "5695 MHz (extra)", "5700 MHz (extra)", "5745 MHz (extra)", "5878 MHz (extra)"};   // the goggles' own channels, then others the VTX scans too [C]. New ones go to the end: conf keeps the number
 static const char *const MODE[] = {"Avatar", "Analog"}, *const BAND[] = {"A", "B", "E", "F (Fatshark)", "R (Raceband)"}, *const CHAN[] = {"1", "2", "3", "4", "5", "6", "7", "8"};
 // POWER: 1 mW x 10^(dBm / 10) of the steps in ui_power(), rounded. VPOW: [C] the VTX's own steps, see rx/command.h
 static const char *const ASP[] = {"16:9", "4:3"}, *const GRID[] = {"Off", "Thirds", "Diagonals"}, *const HUD[] = {"Off", "Basic", "Normal", "Detailed", "Everything"}, *const SIDE[] = {"Right", "Left"}, *const LOSS[] = {"Off", "1 %", "5 %", "10 %", "30 %"}, *const GAIN[] = {"Automatic", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}, *const RATE[] = {"Automatic", "10 Mbps", "20 Mbps", "30 Mbps"}, *const POWER[] = {"1 mW", "2 mW", "3 mW", "6 mW", "13 mW", "25 mW", "32 mW"}, *const VPOW[] = {"Leave as it is", "25 mW", "200 mW", "300 mW", "500 mW", "600 mW"}, *const VSTB[] = {"Leave as it is", "Low until armed", "Full power at once"}, *const PAT[] = {"Off", "Geometry", "Color bars", "Black", "White"};
@@ -97,9 +98,10 @@ static const char *build(const Stat *s) { nr = 0; char b[64]; switch (page) {
     if (b == 1) alert(I_WARN, ORANGE, st == 'a' ? "Press the bind button on the air unit" : st < 'd' ? "Found the air unit, binding" : st == 'd' ? "Waiting until the air unit has restarted" : "Checking the picture");
     if (b == 2) alert(I_OK, GREEN, strcmp(w, "not_saved") ? strcmp(w, "no_restart") ? "Air unit bound" : "This air unit was bound already" : "Bound, but not saved: storage error");
     if (b == 3) alert(I_WARN, RED, !strcmp(w, "no_reply") ? "No air unit answered" : !strcmp(w, "two_vtx") ? "Two air units in bind mode. Switch one off" : !strcmp(w, "cancelled") ? "Binding stopped" : "Lost the air unit. Try again");
-} { Row *r = row(R_CHOICE, "Video rate"); r->v = &conf.rate; r->hi = 3; r->opt = RATE; r = row(R_CHOICE, "Transmit power"); r->v = &conf.power; r->hi = 6; r->opt = POWER; r = row(R_CHOICE, "Air unit power"); r->v = &conf.vpower; r->hi = 5; r->opt = VPOW; r = row(R_CHOICE, "Air unit standby"); r->v = &conf.vstandby; r->hi = 2; r->opt = VSTB; }
-  // 5839: the only channel this receiver knows so far
-  if ((conf.vpower || conf.vstandby) && s->x->vtx_set) INFO("Air unit settings", "%s", s->x->vtx_set == 1 ? "sending" : s->x->vtx_set == 2 ? "confirmed" : "no answer"); if (s->x->tel_n) INFO("Air unit hears us", "%.0f dB", s->x->vtx_snr); INFO("Channel", "%d MHz", 5839); INFO("Bandwidth", "20 MHz"); INFO("Modulation", "%s%s", modn(s->x->bits), s->x->bits == 6 ? s->x->rate == 5 ? " 2/3" : " 1/2" : ""); INFO("Radio blocks", "%d of %d / s", s->x->good, s->blocks_max); INFO("Signal quality", "%.0f dB", s->x->snr); INFO("Receive level", "%.0f %%, gain step %d", s->x->level / 1.27, s->x->gain); INFO("Radio to picture", "%.0f ms", s->delay); if (s->x->viewers) INFO("Network video", "%d watching", s->x->viewers); else INFO("Network video", "10.55.0.1:8080"); return "Transmission";
+} { Row *r = row(R_CHOICE, "Video rate"); r->v = &conf.rate; r->hi = 3; r->opt = RATE; r = row(R_CHOICE, "Transmit power"); r->v = &conf.power; r->hi = 6; r->opt = POWER; r = row(R_CHOICE, "Air unit power"); r->v = &conf.vpower; r->hi = 5; r->opt = VPOW; r = row(R_CHOICE, "Air unit standby"); r->v = &conf.vstandby; r->hi = 2; r->opt = VSTB; r = row(R_CHOICE, "Channel"); r->v = &pick; r->hi = N(AVMHZ) - 1; r->opt = AVMHZ;
+      // a change takes the picture away for half a minute: never in the air
+      if (pick != conf.avchan) { if (s->x->vtx_armed) row(R_NOTE, "Disarm first, then change the channel"); else { char l[64]; snprintf(l, sizeof l, "Change to %d MHz", atoi(AVMHZ[pick])); r = row(R_ACT, l); r->id = C_CHANNEL; snprintf(r->r, sizeof r->r, "no picture for 30 s"); } } }
+  if ((conf.vpower || conf.vstandby) && s->x->vtx_set) INFO("Air unit settings", "%s", s->x->vtx_set == 1 ? "sending" : s->x->vtx_set == 2 ? "confirmed" : "no answer"); if (s->x->tel_n) INFO("Air unit hears us", "%.0f dB", s->x->vtx_snr); INFO("Bandwidth", "20 MHz"); INFO("Modulation", "%s%s", modn(s->x->bits), s->x->bits == 6 ? s->x->rate == 5 ? " 2/3" : " 1/2" : ""); INFO("Radio blocks", "%d of %d / s", s->x->good, s->blocks_max); INFO("Signal quality", "%.0f dB", s->x->snr); INFO("Receive level", "%.0f %%, gain step %d", s->x->level / 1.27, s->x->gain); INFO("Radio to picture", "%.0f ms", s->delay); if (s->x->viewers) INFO("Network video", "%d watching", s->x->viewers); else INFO("Network video", "10.55.0.1:8080"); return "Transmission";
   case P_SET: { Row *m = row(R_CHOICE, "Video system"); m->v = &conf.mode; m->hi = 1; m->opt = MODE; static const struct { const char *l; int p; } T[] = {{"Control", P_CTRL}, {"Camera", P_CAM}, {"Display", P_DISP}, {"Debug", P_DEBUG}, {"About", P_ABOUT}}; for (int i = 0; i < N(T); i++) row(R_NAV, T[i].l)->id = T[i].p; return "Settings"; }
   case P_CAM: { Row *r = row(R_TOGGLE, "Record on signal"); r->v = &conf.autorec; r = row(R_CHOICE, "Gridlines"); r->v = &conf.grid; r->hi = 2; r->opt = GRID; INFO("Recording format", s->x->analog ? "H.265 %dp" : "H.265 720p", s->x->ana_pal ? 576 : 480); INFO("Free storage", "%.1f GB", s->free_gb); return "Camera"; }
   case P_DISP: { Row *r = row(R_SLIDE, "Brightness"); r->v = &conf.bright; r->lo = 20; r->hi = 100; r->step = 5; r = row(R_SLIDE, "Display scaling"); r->v = &conf.scale; r->lo = 60; r->hi = 100; r->step = 5; r = row(R_CHOICE, "Aspect ratio"); r->v = &conf.aspect; r->hi = 1; r->opt = ASP; row(R_TOGGLE, "Receiver information")->v = &conf.info; row(R_TOGGLE, "Flight controller OSD")->v = &conf.fcosd; if (nfont) { r = row(R_CHOICE, "OSD font"); r->v = &conf.font; r->hi = nfont - 1; r->opt = fontopt; r->id = C_FONT; } row(R_TOGGLE, "Center marker")->v = &conf.cross; return "Display"; }
@@ -110,7 +112,7 @@ static const char *build(const Stat *s) { nr = 0; char b[64]; switch (page) {
   case P_CTRL: INFO("Press / push right", "Open menu"); INFO("Push forward", "Value bar"); INFO("Push backward", "Quick bar"); INFO("In the menu", "Push to move, press to confirm"); INFO("Back button", "Previous menu"); return "Control";
   case P_ABOUT: INFO("Receiver", "AVATAR-SBC-VRX"); INFO("Software", "%s", s->ver); INFO("Board", "Radxa Cubie A7Z"); row(R_ACT, "Restart video receiver")->id = C_RESTART; row(R_ACT, "Restart device")->id = C_REBOOT; row(R_ACT, "Switch off")->id = C_OFF; return "About"; } return ""; }
 static int can(const Row *r) { return r->type != R_NOTE; }
-static void go(int p) { page = p; sel = top = edit = 0; confirm = -1; }
+static void go(int p) { page = p; sel = top = edit = 0; confirm = -1; pick = conf.avchan; }
 // ---- quick bar and value bar
 enum { Q_REC, Q_GRID, Q_OSD, Q_CROSS, Q_SCALE, Q_BRIGHT, QN };
 static const char *const QL[] = {"Record", "Gridlines", "Receiver Information", "Center Marker", "Display Scaling", "Brightness"}; static const int QI[] = {I_CAMERA, I_GRID, I_OSD, I_CROSS, I_ZOOM, I_SUN};
@@ -135,7 +137,7 @@ int ui_key(int k, const Stat *s, int *arg) {
   build(s); if (sel >= nr) sel = nr - 1; Row *r = &R[sel];
   if (edit) { if (k == K_OK || k == K_BACK) { edit = 0; return C_NONE; } return step(r->v, (k == K_RIGHT || k == K_UP ? 1 : -1) * r->step, r->lo, r->hi); }
   // restart, switch off, stop: a second press is asked for
-  if (confirm >= 0) { const int ok = k == K_OK; confirm = -1; return ok ? r->id : C_NONE; }
+  if (confirm >= 0) { const int ok = k == K_OK; confirm = -1; if (ok && r->id == C_CHANNEL) conf.avchan = pick; return ok ? r->id : C_NONE; }
   if (k == K_UP && sel) sel--; if (k == K_DOWN && sel < nr - 1 && can(&R[sel + 1])) sel++;
   if (k == K_BACK || k == K_LEFT) { if (page > P_SET) { const int o = page; go(P_SET); sel = o - P_CTRL + 1; } else { inside = 0; sel = top = 0; } return C_NONE; }
   if (k == K_OK || (k == K_RIGHT && r->type == R_NAV)) switch (r->type) { case R_NAV: go(r->id); break; case R_TOGGLE: *r->v ^= 1; return C_SAVE; case R_CHOICE: *r->v = *r->v >= r->hi ? r->lo : *r->v + 1; if (r->id == C_FONT) setfont(); return C_SAVE; case R_SLIDE: edit = 1; break; case R_ACT: if (r->id == C_PLAY) { *arg = r->lo; view = V_NONE; return C_PLAY; } if (r->hi || r->id == C_REDIAL) return r->id; confirm = sel; }
@@ -197,7 +199,7 @@ static void pattern(double W, double H) { if (conf.t_pat == 2) { static const do
   col(GOLD); cairo_set_line_width(g, 4); cairo_arc(g, W / 2, H / 2, H / 2 - 4, 0, 7); cairo_stroke(g); for (int i = 0; i < 4; i++) { cairo_arc(g, i & 1 ? W - 120 : 120, i & 2 ? H - 120 : 120, 110, 0, 7); cairo_stroke(g); } col(WHITE); cairo_rectangle(g, 2, 2, W - 4, H - 4); cairo_stroke(g); }
 static void info(double W, double H, const Stat *s) { if (conf.info && !(conf.fcosd && (s->x->osd_cols || conf.t_osd))) { const double y = H - 72; char b[48]; double x = 130; const double q = s->link == 1 ? (double)s->x->good / (s->blocks_max ? s->blocks_max : 1) : 0; const Col sc = q < .5 ? RED : q < .85 ? ORANGE : WHITE;
   { const double p[] = {x + 14, y - 46, x + 80, y - 46, x + 66, y + 14, x, y + 14}; cairo_translate(g, 2, 3); poly(p, 4); cairo_set_source_rgba(g, 0, 0, 0, .5); cairo_fill(g); cairo_translate(g, -2, -3); poly(p, 4); col(WHITE); cairo_fill(g); font(race, 44, 900); cairo_set_source_rgba(g, .08, .1, .1, 1); text(x + 38, y, 1, "A"); } x += 116;
-  snprintf(b, sizeof b, "%d", s->x->analog ? ui_mhz() : 5839); x += osd(x, y, 0, 38, WHITE, b) + 8; x += osd(x, y, 0, 24, WHITE, "MHz") + 48; x += osd(x, y, 0, 38, WHITE, s->link == 1 ? modn(s->x->bits) : "\xe2\x80\x93");
+  snprintf(b, sizeof b, "%d", s->x->analog ? ui_mhz() : atoi(AVMHZ[conf.avchan])); x += osd(x, y, 0, 38, WHITE, b) + 8; x += osd(x, y, 0, 24, WHITE, "MHz") + 48; x += osd(x, y, 0, 38, WHITE, s->link == 1 ? modn(s->x->bits) : "\xe2\x80\x93");
   // over .97 = 5 bars: [M] a good link stays above it
   x = W - 130; snprintf(b, sizeof b, "%.0f\xc2\xb0", s->temp); x -= osd(x, y, 2, 38, s->temp > 80 ? ORANGE : WHITE, b) + 44; x -= osd(x, y, 2, 24, WHITE, "ms") + 6; snprintf(b, sizeof b, "%.0f", s->delay); x -= osd(x, y, 2, 38, WHITE, b) + 44;
   if (!s->x->analog) { x -= osd(x, y, 2, 24, WHITE, "Mbps") + 6; snprintf(b, sizeof b, "%.1f", s->x->mbps); x -= osd(x, y, 2, 38, WHITE, b) + 44; } { const int n = q <= 0 ? 0 : q > .97 ? 5 : q > .9 ? 4 : q > .75 ? 3 : q > .5 ? 2 : 1; for (int i = 4; i >= 0; i--) { const double bh = 12 + i * 6; Col c = i < n ? sc : (Col){1, 1, 1, .32}; cairo_rectangle(g, x - 8 + 2, y - bh + 3, 9, bh); cairo_set_source_rgba(g, 0, 0, 0, .45); cairo_fill(g); cairo_rectangle(g, x - 8, y - bh, 9, bh); col(c); cairo_fill(g); x -= 14; } x -= 8; osd(x, y, 2, 24, WHITE, "HD"); }

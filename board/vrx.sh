@@ -17,7 +17,8 @@ n=0; while ((SECONDS < end)); do t=$SECONDS   # rx puts the menu on the screen f
   # [M] analog decoding takes two thirds of a fast core, so ana gets the two fast ones (6, 7) and the display program the slow ones
   if grep -qs '^mode 1$' /root/vrx/conf; then CHIPSTART="/root/analog/chan.sh" VIEW="exec env ANALOG=1 taskset -c 0-5 /root/hw/view 5 >> /dev/shm/view.log 2>&1" taskset -c 6,7 /root/analog/ana $((end - SECONDS)) > rx.log 2>&1 9>&- & p=$!    # analog video: set in the menu
   # 8 threads: one per core, decoder.h explains who takes what
-  else CHIPSTART="/root/stepstart.sh > /dev/shm/step.log 2>&1" VIEW="exec /root/hw/view 5 >> /dev/shm/view.log 2>&1" /root/rx $((end - SECONDS)) /root/tables.bin ${LINK:-/root/vrx/link} 8 > rx.log 2>&1 9>&- & p=$!; fi
+  # avchan: 0 .. 7 as in the menu (view/menu.c, AVMHZ); anything else is 5839
+  else case $(sed -n "s/^avchan //p" /root/vrx/conf 2>/dev/null) in 0) M=5735;; 1) M=5770;; 2) M=5805;; 4) M=5695;; 5) M=5700;; 6) M=5745;; 7) M=5878;; *) M=5839;; esac; AVMHZ=$M CHIPSTART="/root/stepstart.sh > /dev/shm/step.log 2>&1" VIEW="exec /root/hw/view 5 >> /dev/shm/view.log 2>&1" /root/rx $((end - SECONDS)) /root/tables.bin ${LINK:-/root/vrx/link} 8 > rx.log 2>&1 9>&- & p=$!; fi
   while kill -0 $p 2>/dev/null; do sleep 0.5; [ -f avcmd ] || continue; c=$(cat avcmd); rm -f avcmd; case $c in restart) n=0; stop;; reboot) stop; systemctl reboot; exit;; off) stop; systemctl poweroff; exit;; esac; done
   # a run of more than 60 s counts as good [G]
   wait $p; stop; sleep 1; ((SECONDS - t > 60)) && n=0; ((++n >= 5)) && sleep 20   # never give up, but do not hurry when it fails again and again

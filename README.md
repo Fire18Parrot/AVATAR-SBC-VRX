@@ -13,7 +13,7 @@ This is a first public version from a desk, tested with one board and one VTX. *
 
 | Works | Not yet |
 |---|---|
-| Calling the VTX and receiving, on 5839 MHz | Other channels |
+| Calling the VTX and receiving, on 5735, 5770, 5805 and 5839 MHz, and as extras 5695, 5700, 5745 and 5878 MHz (Transmission, Channel; check which of them you may use where you live; no picture for about 30 s while it changes) | Tested on the desk with one VTX. Binding on another channel than 5839 is not tested |
 | Binding, with the VTX's bind button; can be started from the menu | Tested with one VTX only |
 | About 100 pictures/s decoded in hardware, 1280x720 | Runs longer than 48 minutes, and heat inside the closed case |
 | Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |

@@ -160,4 +160,4 @@ The same samples, another program: `analog/achip.c` records without end and send
 - Not tested: PAL, weak signals, range, recordings longer than 40 s.
 
 ## 12. Open
-Other channels, binding other VTXs, range, 40 MHz, the cause of the short hiccups, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).
+Binding on channels other than 5839, their range, binding other VTXs, range, 40 MHz, the cause of the short hiccups, the HDMI connector (so far USB-C), real flight controller OSD on this board, wired buttons, output power measured with an instrument, bursts with spikes that begin in the middle (rare).

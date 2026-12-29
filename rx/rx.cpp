@@ -31,6 +31,7 @@
 #include "telemetry.h"
 #include "beacongen.h"
 #include "bindflow.h"
+#include "chanplan.h"
 #include "reply.h"
 #include <random>
 #include "album.h"
@@ -42,6 +43,8 @@
 using namespace avrx; using Clk = std::chrono::steady_clock;
 struct Burst { uint32_t t0 = 0; int rel = 0, off = 0; uint32_t n = 0, sent = 0; int have = 0; Clk::time_point t; std::vector<int8_t> b; };
 // IDS: a text file with the goggles ID we use and the VTX ID (hex, 0 = none yet). Without it a goggles ID is made up; binding fills in the rest.
+// Channel of this run (AVMHZ, from board/vrx.sh). Set once before any thread starts. The radio chip has to be tuned to its wifi_centre_mhz by CHIPSTART
+static ChanPlan chan = *find_channel(5839);
 struct Ids { uint32_t me = 0, vtx = 0; std::string file;
   // 19 as first byte: every pair of goggles and every VTX we have seen has it [M]. Written at once, so that the ID survives a loss of power before the
   // first binding
@@ -49,7 +52,7 @@ struct Ids { uint32_t me = 0, vtx = 0; std::string file;
   // a new file, fsync, then rename: a card that loses power in the middle keeps the old IDs
   bool save() const { const std::string t = file + ".new"; FILE *f = fopen(t.c_str(), "w"); if (!f) return false; bool ok = fprintf(f, "%08x %08x\n", me, vtx) > 0 && !fflush(f) && !fsync(fileno(f)); ok = !fclose(f) && ok; return ok && !rename(t.c_str(), file.c_str()); }
   // mcs 2 = QPSK for the first beacons: it needs the least signal. Rate control goes up from there
-  BeaconPlan plan(uint32_t to) const { BeaconPlan p; p.goggles = me; p.vtx = to; p.mcs = 2; return p; } };
+  BeaconPlan plan(uint32_t to) const { BeaconPlan p; p.goggles = me; p.vtx = to; p.mcs = 2; p.channel_mhz = chan.channel_mhz; p.beacon_off_hz = chan.beacon_off_hz; return p; } };
 // The board's green LED (on or off only): what the receiver is doing. The kernel plays the pattern, so this costs nothing and goes on blinking if we hang.
 struct Led { const char *was = nullptr; static bool put(const char *n, const char *t) { FILE *f = fopen((std::string("/sys/class/leds/radxa:green:user/") + n).c_str(), "w"); if (!f) return false; const bool ok = fputs(t, f) >= 0; return !fclose(f) && ok; }
   // Pairs of (brightness, ms) as the kernel's "pattern" trigger reads them; a pair with 0 ms makes the change hard instead of a fade
@@ -57,7 +60,8 @@ struct Led { const char *was = nullptr; static bool put(const char *n, const cha
   void set(const char *p) { if (p == was) return; was = p; if (*p) { put("trigger", "pattern"); put("pattern", p); } else { put("trigger", "none"); put("brightness", "1"); } } };
 int main(int c, char **v) {
   // P: length of the packet that carries a beacon, without its checksum (beacongen.h). HB: half a recording, 16384 samples x 2 bytes (chip7.c)
-  if (c < 5) return 2; const double sec = atof(v[1]); Tables T(v[2]); const int nt = atoi(v[4]); constexpr int P = 17813, HB = 32768;
+  if (c < 5) return 2; if (const char *s = getenv("AVMHZ")) { const ChanPlan *p = find_channel(atoi(s)); if (!p || !tuning_allowed(p->wifi_centre_mhz)) return printf("channel %s is not allowed\n", s), 2; chan = *p; }
+  const double sec = atof(v[1]); Tables T(v[2]); const int nt = atoi(v[4]); constexpr int P = 17813, HB = 32768;
   // pk: 288 packets: 150 searching beacons, then connected ones; the last 32 repeat for ever, because the beacon's frame counter has 5 bits. 150 (1.07
   // s) is how every link of this project began [M]; whether fewer do is not known
   Ids ids; ids.load(v[3]); std::vector<std::vector<uint8_t>> pk, pkr[6];   // pkr: the 32 that repeat, asking for step 3, 4 or 5
@@ -102,8 +106,8 @@ int main(int c, char **v) {
   sh->good = sh->bursts = sh->tried = 0; sh->mbps = 0;   /* values of the run before */
   Led led; led.set(Led::START);
   // 16 s: the slow chip start of board/stepstart.sh. Two of the fast ones killed the board [M]
-  if (const char *s = getenv("CHIPSTART")) { if (system(s)) {} }   // takes 16 s; the menu is on the screen already
-  sh->bind = 0; sh->bind_step = 0; sh->bind_note[0] = 0; sh->vtx_id = ids.vtx;
+  if (const char *s = getenv("CHIPSTART")) { if (system(s)) { puts("the radio chip did not start on this channel"); fflush(stdout); _exit(1); } }   // takes 16 s; the menu is on the screen already. Never go on after a failure: we would send on a wrong frequency
+  sh->bind = 0; sh->bind_step = 0; sh->bind_note[0] = 0; sh->vtx_id = ids.vtx; sh->ana_mhz = chan.channel_mhz; sh->vtx_armed = 0;   // armed: an old report must not lock the channel for ever
   // Order matters: open /dev/aicraw before the chip's program starts. Without a reader the samples flood the normal driver and the board hangs [M]
   const int fd = open("/dev/aicraw", O_RDWR | O_CLOEXEC); if (fd < 0) { perror("aicraw"); _exit(1); }   // threads are running already
   if (!getenv("RUNNING") && system(getenv("START") ? getenv("START") : "python3 /root/start7.py")) _exit(1);     // the raw channel is open first: otherwise the data would flood the normal driver
@@ -165,7 +169,7 @@ int main(int c, char **v) {
           // 2.5 s of silence for the same reason; nothing to wait for if no VTX was linked
           idle = false; std::this_thread::sleep_for(std::chrono::milliseconds(pk.empty() ? 100 : 2500)); { std::lock_guard l(bm); flow.start(msnow1(), ids.me, until); } sh->bind_note[0] = 0; sh->bind_step = 'a'; sh->bind = 1; shift = 999; binding = true; printf("binding\n");
           // CPUs 6 and 7 are the fast ones: a beacon takes 2 ms there and 6.7 on the others, one is needed every 7.16 ms [M]
-          feed = std::thread([&] { { sched_param q{}; pthread_setschedparam(pthread_self(), SCHED_OTHER, &q); } cpu_set_t s; CPU_ZERO(&s); CPU_SET(6, &s); CPU_SET(7, &s); sched_setaffinity(0, sizeof s, &s); const BeaconMaker mk; BindFlow::Want w{}; bool any = false; int at = 0, from = 0;
+          feed = std::thread([&] { { sched_param q{}; pthread_setschedparam(pthread_self(), SCHED_OTHER, &q); } cpu_set_t s; CPU_ZERO(&s); CPU_SET(6, &s); CPU_SET(7, &s); sched_setaffinity(0, sizeof s, &s); const BeaconMaker mk(chan.beacon_off_hz); BindFlow::Want w{}; bool any = false; int at = 0, from = 0;
             // 8 beacons ahead = 57 ms: covers a hiccup of the scheduler, and a change of step is not delayed much [G]
             while (!fend && !stop) { BindFlow::Want n; { std::lock_guard l(bm); n = flow.want(); } size_t have; { std::lock_guard l(qm); if (!any || !(n == w)) { sq.clear(); any = true; w = n; from = at; } have = sq.size(); } if (have >= 8) { usleep(2000); continue; }
               BeaconPlan b = ids.plan(w.vtx); b.pair = w.pair; b.binding = true; b.search_known = w.vtx != BindFlow::kAny; auto p = mk.packet(w.connected ? beacon_message(b, BeaconKind::Connected, at, at - from) : beacon_message(b, BeaconKind::Search, at)); if (p.size() != size_t(P)) { std::lock_guard l(bm); flow.cancel(); return; } at++; std::lock_guard l(qm); sq.push_back({w, std::move(p)}); } }); } }
@@ -187,17 +191,17 @@ int main(int c, char **v) {
       if (!now) { const int k = i < np ? i : np - 32 + (i - np) % 32, w = rate; now = k >= np - 32 && w > 2 ? pkr[w][size_t(k - np + 32)].data() : pk[size_t(k)].data(); } const uint32_t pw = uint32_t(std::clamp(int(sh->want_power), 0, 15)) << 11, h[4] = {0x58545641, uint32_t(gw) ? uint32_t(gw) | pw : 0, P, 0x20001287}; memcpy(msg.data(), h, 16); memcpy(&msg[16], now, P); if (write(fd, msg.data(), msg.size()) > 0) { fed++; i++; num++; } else { feederr++; if (++bad > 20) usleep(100000); continue; } bad = 0; } if (feed.joinable()) { fend = true; feed.join(); } });
   // Settings of the VTX: once per start of the receiver and after a change, when the picture has been steady for 2 s. Standby first: in standby the VTX ignores the power.
   // 20 x 0.1 s of picture first: a setting sent while the link still settles is only lost [G]
-  std::thread setter([&] { const BeaconMaker mk; int sent[2] = {0, 0}, steady = 0; uint32_t who = 0; while (!stop) { usleep(100000); if (binding || idle || now_ms() - lastgood > 300) { steady = 0; continue; } if (++steady < 20) continue; if (who != ids.vtx) { who = ids.vtx; sent[0] = sent[1] = 0; }
+  std::thread setter([&] { const BeaconMaker mk(chan.beacon_off_hz); int sent[2] = {0, 0}, steady = 0; uint32_t who = 0; while (!stop) { usleep(100000); if (binding || idle || now_ms() - lastgood > 300) { steady = 0; continue; } if (++steady < 20) continue; if (who != ids.vtx) { who = ids.vtx; sent[0] = sent[1] = 0; }
       // 0x35 power, 0x61 standby (command.h). mcs at least 2, or the piece would ask for another step than the ordinary beacons
       for (int n = 0; n < 2 && !stop; n++) { const int w = n ? sh->want_vtx_power : sh->want_vtx_standby; if (!w || w == sent[n]) continue; auto k = VtxCommand::make(n ? 0x35 : 0x61, n ? w : w - 1); auto p = ids.plan(who); p.mcs = std::max(2, int(rate)); if (!k || !k->build(mk, p)) { sent[n] = w; continue; }
         // 6 s or 12 rounds of 0.23 s: [M] the answer usually comes after 1 to 7. Then 10 s pause (steady counts from -80 to 20) before the next attempt
         // [G]
         sh->vtx_set = 1; { std::lock_guard l(cmdm); cmd = k; } bool ok = false, over = false; for (int t = 0; t < 60 && !ok && !over && !stop && !binding; t++) { usleep(100000); std::lock_guard l(cmdm); ok = k->done; over = k->tries > 12; } { std::lock_guard l(cmdm); cmd.reset(); }
         printf("VTX %s %d: %s after %d tries\n", n ? "power" : "standby", n ? w + 4 : w - 1, ok ? "confirmed" : "no answer", k->tries); fflush(stdout); sh->vtx_set = ok ? 2 : 3; if (ok) sent[n] = w; else { steady = -80; break; } } } });
-  // mix20 = 9: the chip is tuned to 5830, the video is at 5839. .8 of the measured inverse was better than all of it; bend: that inverse [M: fitted on
+  // mix20: 9 on 5839 (the chip is tuned to 5830), 10 on the other channels. .8 of the measured inverse was better than all of it; bend: that inverse [M: fitted on
   // one VTX, others may differ]
   std::vector<std::thread> th; for (int t = 0; t < nt; t++) th.emplace_back([&, t] { cpu_set_t s; CPU_ZERO(&s); CPU_SET((7 - t) & 7, &s); sched_setaffinity(0, sizeof s, &s);   // the two A76 are the last ones
-    std::unique_ptr<ReplyDecoder> rd; auto Dp = std::make_unique<Decoder>(T); Decoder &D = *Dp; D.mix20 = 9; D.bits_hint = 2; D.retime = !getenv("NORETIME"); D.post = getenv("POST") ? float(atof(getenv("POST"))) : .8f; D.bend[0] = {.0779f, -.0667f}; D.bend[1] = {-.0056f, .003f};
+    std::unique_ptr<ReplyDecoder> rd; auto Dp = std::make_unique<Decoder>(T); Decoder &D = *Dp; D.mix20 = int(std::lround(chan.video_off_hz / 1e6)); D.bits_hint = 2; D.retime = !getenv("NORETIME"); D.post = getenv("POST") ? float(atof(getenv("POST"))) : .8f; D.bend[0] = {.0779f, -.0667f}; D.bend[1] = {-.0056f, .003f};
     // [M] times at 1.2 GHz. 4 ms and 2 ms: found by trying, 6 ms less delay than "whoever wakes up first"
     // An A76 needs 2.8 ms for a block, an A55 8.9: the two fast cores take the oldest block, a slow one helps only when `many` wait (it takes the newest) or one has waited for 4 ms (worker 2 looks every 2 ms)
     const bool slow = t >= 2 && nt > 2; while (!stop) { Job j; { std::unique_lock l(m); if (!slow) { cv.wait_for(l, std::chrono::milliseconds(50), [&] { return stop || !q.empty(); }); if (q.empty()) continue; j = q.front(); q.pop_front(); }
@@ -217,9 +221,9 @@ int main(int c, char **v) {
       // while nothing is known failures say nothing about the rate, so they do not count
       if (shift != 999 || tk.ok) { std::lock_guard l(om); const float q_ = r.blocks.empty() ? 0 : r.blocks[0].snr; rc.block(now, tk.ok ? r.blocks[0].step() : 0, tk.ok, q_); rate = rc.mcs; if (tk.ok && q_ != 0) sr += q_, srn++; }
       if (binding) { bool ok = false; for (auto &b : r.blocks) ok |= b.ok; std::optional<Reply> a;    // what it sends while it only hears searching beacons is read by another decoder
-        // .35: weakest repetition that is still a signal of this kind (decoder.h). x: the chip packs Q0 Q1 I0 I1. 9e6 = mix20. The reply decoder works
+        // .35: weakest repetition that is still a signal of this kind (decoder.h). x: the chip packs Q0 Q1 I0 I1. video_off_hz = mix20. The reply decoder works
         // in Hz, the video decoder in steps of 22.4 MHz / 2048
-        if (!ok && r.cp >= .35f) { if (!rd) rd = std::make_unique<ReplyDecoder>(); std::vector<std::complex<float>> x(size_t(std::min(left, 32768))); for (size_t i = 0; i < x.size(); i++) { const int8_t *y = p + (i & ~size_t(1)) * 2 + (i & 1); x[i] = {float(y[2]), float(y[0])}; } a = rd->decode(x.data(), nullptr, x.size(), 9e6); if (a) { shift = int(std::lround(rd->info.cfo_hz * 2048 / 22.4e6)); lastgood = now; } }
+        if (!ok && r.cp >= .35f) { if (!rd) rd = std::make_unique<ReplyDecoder>(); std::vector<std::complex<float>> x(size_t(std::min(left, 32768))); for (size_t i = 0; i < x.size(); i++) { const int8_t *y = p + (i & ~size_t(1)) * 2 + (i & 1); x[i] = {float(y[2]), float(y[0])}; } a = rd->decode(x.data(), nullptr, x.size(), chan.video_off_hz); if (a) { shift = int(std::lround(rd->info.cfo_hz * 2048 / 22.4e6)); lastgood = now; } }
         const int64_t t = std::chrono::duration_cast<std::chrono::milliseconds>(j.b->t.time_since_epoch()).count(); std::lock_guard l(bm); if (flow.running() && t >= flow.ts) { if (r.sync || a) flow.signal(t); if (ok) flow.video(t); if (a) { const bool neu = !flow.seen.count(a->vtx); flow.reply(t, a->goggles, a->vtx); if (neu && flow.seen.count(a->vtx)) printf("a VTX answers, it %s\n", a->goggles == ids.me ? "knows us" : a->goggles == BindFlow::kAny ? "is in bind mode" : "belongs to others"); } } }
       us += std::chrono::duration_cast<std::chrono::microseconds>(Clk::now() - t0).count(); tried++; alltried++; synced += r.sync; if (r.sync) { std::lock_guard l(om); sk += r.kurt; sn++; if (!r.blocks.empty()) { const auto &b = r.blocks[0]; se += b.evm; sw += b.words; sb[b.step()]++; } }
       for (auto &b : r.blocks) if (b.ok) { if (sh->want_loss > 0 && rand() % 1000 < sh->want_loss) continue; good++; bytes += b.rec.len; lat += std::chrono::duration_cast<std::chrono::microseconds>(Clk::now() - j.b->t).count(); std::lock_guard l(om); seqs.insert(b.rec.seq); if (screen || getenv("NET")) { pic.add(j.id(), std::chrono::duration_cast<std::chrono::microseconds>(j.b->t.time_since_epoch()).count(), msnow() / 1e3, j.b->sent, int(b.rec.seq), b.rec.data.data(), b.rec.data.size(), b.rec.user); } if (out) { const uint32_t h[4] = {j.b->sent, uint32_t(b.rec.seq), uint32_t(b.rec.data.size()), uint32_t(b.rec.len)}; fwrite(h, 1, 16, out); fwrite(b.rec.data.data(), 1, b.rec.data.size(), out); } }

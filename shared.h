@@ -37,5 +37,5 @@ typedef struct {
   // settings of the VTX: 0 leave as it is, else power value (+ 4 = dBm: 10, 19, 21, 23, 24); standby 1 = low power until armed, 2 = full power at once. vtx_set: 0 nothing sent, 1 sending, 2 the VTX confirmed, 3 no answer
   volatile int32_t want_vtx_power, want_vtx_standby, vtx_set;
   // analog mode (analog/ana.cpp runs instead of rx). want_mhz: menu -> ana; net_mhz: asked for over the network, ana -> menu
-  volatile int32_t analog, want_mhz, net_mhz, ana_mhz, ana_busy, ana_pal; float ana_burst, ana_jitter;
+  volatile int32_t analog, want_mhz, net_mhz, ana_mhz /* Avatar mode: the channel rx runs on */, ana_busy, ana_pal; float ana_burst, ana_jitter;
 } Shared;

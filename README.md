@@ -9,13 +9,13 @@
 *The menu as the program draws it. The landscape is painted and the values are examples.*
 
 ## Where it stands
-This is a first public version from a desk, tested with one board and one VTX. **It is not ready for flying.** There is an [SD card image to try](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.5.0-test6); it has not been started from a flashed card yet.
+An early version, tested with one board and one VTX. Avatar mode has been flown: the link held well for most of the flight, until conditions where the real goggles struggle too. VTX and receiver also ran for 8 hours without a problem. **Use it at your own risk.** There is an [SD card image to try](https://github.com/Fire18Parrot/AVATAR-SBC-VRX/releases/tag/v0.5.0-test6); it has not been started from a flashed card yet.
 
 | Works | Not yet |
 |---|---|
 | Calling the VTX and receiving, on 5735, 5770, 5805 and 5839 MHz, and as extras 5695, 5700, 5745 and 5878 MHz (Transmission, Channel; check which of them you may use where you live; no picture for about 30 s while it changes) | Tested on the desk with one VTX. Binding on another channel than 5839 is not tested |
 | Binding, with the VTX's bind button; can be started from the menu | Tested with one VTX only |
-| About 100 pictures/s decoded in hardware, 1280x720 | Runs longer than 48 minutes, and heat inside the closed case |
+| About 100 pictures/s decoded in hardware, 1280x720 | 50 °C in the closed case with the fan running (one reading); without a fan in the case not tested |
 | Output over USB-C (DisplayPort), 1080p60 | The micro HDMI connector is untested |
 | About 20 ms from the radio burst to the display output | The display's own delay is not measured |
 | Picture comes back by itself after the VTX was off (tested once) | |
@@ -31,8 +31,8 @@ This is a first public version from a desk, tested with one board and one VTX. *
 | Menu, overlay, OSD test picture, recording and playback | OSD from a real flight controller is untested here |
 | The board's LED shows [what the receiver is doing](docs/HARDWARE.md#status-led) | |
 | Software for seven buttons, or a camera's OSD joystick | Nobody has pressed a real button yet |
-| | The case has not been printed yet; some sizes are estimates |
-| | Range, output power and long runs are not measured |
+| | The case has been printed and used with the board and fan inside; some sizes for the goggles are estimates |
+| | Range and output power are not measured |
 
 ## This transmits
 The VTX sends video only while it hears goggles, so the board imitates them. It sends about 140 short 40 MHz wide packets a second around 5830 MHz and **does not check first whether the channel is free**. Check what is allowed where you live. Use it only with your own VTX, with its antenna on and a fan running, and with your goggles off.

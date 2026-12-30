@@ -58,7 +58,7 @@ Starting, searching, weak and steady were seen in operation; the other patterns 
 
 76 x 40.5 x 25.5 mm plus the hinge. It hangs on the front of the goggles; the holder clips over their fan cover. Room for the pin header, a 15 x 15 x 5 mm heat sink, a 25 mm fan right above it, an SMA socket, and openings for the microSD card and the connectors.
 
-**Not printed yet.** The model has been checked for collisions with Radxa's 3D models of board V1.10 and V2.00. These sizes are estimates from photos: the SKY04O Pro's fan cover (31 x 34 x 11 mm), its distance to the front edge (12 mm) and the hinge. Print `holder_gauge.stl` first, it takes about 5 minutes and shows whether the holder fits.
+**Printed once**, and used closed with the fan running: 50 °C (one reading). The model has been checked for collisions with Radxa's 3D models of board V1.10 and V2.00. These sizes are estimates from photos: the SKY04O Pro's fan cover (31 x 34 x 11 mm), its distance to the front edge (12 mm) and the hinge. Print `holder_gauge.stl` first, it takes about 5 minutes and shows whether the holder fits.
 
 | Part | Print time, about | |
 |---|---|---|

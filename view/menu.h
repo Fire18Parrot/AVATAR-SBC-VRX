@@ -10,6 +10,7 @@ enum { HIST = 60 };
 typedef struct {                                                                        // filled by the host program, once per second
   int link;                 // 0 searching, 1 picture arriving, 2 lost
   int blocks_max; const Shared *x;                                                      // x: values of the radio part
+  int noscr;                // no monitor on the board: delay ends at the decoded picture, not at the screen
   float delay, fps, dec_ms; int dec_bad, scr_bad, dropped, hz, sw, sh;                  // video engine and screen
   float cpu, core[8], temp, temp_max; int ncore, slow, mhz[2], mhz_max[2], ram, ram_total; float load; long up;    // system
   float hist_link[HIST], hist_temp[HIST], hist_cpu[HIST]; int nhist;                    // newest last

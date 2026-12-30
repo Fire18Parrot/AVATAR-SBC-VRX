@@ -112,7 +112,7 @@ static void *raw_painter(void *x) { struct { uint32_t fb, st; uint8_t *p; } b[3]
   if (ui_ready) drmModeSetPlane(kfd, plane, crtc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); return NULL; }
 static int raw_main(int rep) { pthread_t t, ut; uint32_t h[2]; long in = 0; uint64_t next = us() + rep * 1000000ull; if (getenv("MARGIN")) margin = atof(getenv("MARGIN")); for (int i = 0; i < 3; i++) rawb[i] = malloc(720 * 576 * 3 / 2); pthread_create(&ut, NULL, ui_thread, NULL); pthread_create(&t, NULL, raw_painter, NULL);
   // 518400 and 622080 = 720 x 480 and 720 x 576 in NV12; anything else means that the two programs do not fit together
-  while (rd(h, 8) && (h[0] == 518400 || h[0] == 622080)) { int i; pthread_mutex_lock(&mu); for (i = 0; i < 2 && (i == raw_new || i == raw_busy); i++) ; pthread_mutex_unlock(&mu); if (!rd(rawb[i], h[0])) break; in++; c_in++; c_pics++;
+  while (rd(h, 8) && (h[0] == 518400 || h[0] == 622080)) { int i; pthread_mutex_lock(&mu); for (i = 0; i < 2 && (i == raw_new || i == raw_busy); i++) ; pthread_mutex_unlock(&mu); if (!rd(rawb[i], h[0])) break; in++; c_in++; c_pics++; { const int32_t e_ = (int32_t)((uint32_t)us() - h[1]); c_ddel += e_ > 0 ? e_ : 0; }
     pthread_mutex_lock(&mu); if (raw_new >= 0) { c_over++; over++; } rawn[i] = (int)h[0]; raw_t[i] = h[1]; raw_new = i; pthread_cond_signal(&cv); pthread_mutex_unlock(&mu);
     if (us() > next) { printf("view: analog, %ld pictures/%ds, shown %ld, skipped %ld, screen errors %ld, %.1f ms to the screen\n", in, rep, shown, over, sbad, shown ? sdel / 1e3 / shown : 0.); in = shown = over = sbad = sdel = 0; next += rep * 1000000ull; } }
   pthread_mutex_lock(&mu); done = 1; pthread_cond_signal(&cv); pthread_mutex_unlock(&mu); pthread_join(t, NULL); ui_end = 1; pthread_join(ut, NULL); return 0; }
@@ -139,7 +139,7 @@ int main(int c, char **v) { setvbuf(stdout, NULL, _IOLBF, 0); if (getenv("ANALOG
     // 50 tries, 0.1 ms apart, up to 9 ms [G]: a picture takes 2 ms, but [M] the library cuts the stream up in a thread of its own and is not ready at
     // the first call
     for (int q = 0; q < 50; q++) { if (q) usleep(100); busy = us(); const int r = DecodeVideoStream(D, 0, 0, 0, 0); busy = 0; if (r == VDECODE_RESULT_RESOLUTION_CHANGE) ReopenVideoEngine(D, &vc, &si);
-      pthread_mutex_lock(&mu); VideoPicture *p; while ((p = RequestPicture(D, 0))) { got |= (uint32_t)p->nPts == h[1]; pics++; c_pics++; bad += p->bFrameErrorFlag != 0; c_bad += p->bFrameErrorFlag != 0; { const int32_t e_ = (int32_t)((uint32_t)us() - (uint32_t)p->nPts); ddel += e_ > 0 ? e_ : 0; }   // now and then the engine makes up a time slightly ahead of now
+      pthread_mutex_lock(&mu); VideoPicture *p; while ((p = RequestPicture(D, 0))) { got |= (uint32_t)p->nPts == h[1]; pics++; c_pics++; bad += p->bFrameErrorFlag != 0; c_bad += p->bFrameErrorFlag != 0; { const int32_t e_ = (int32_t)((uint32_t)us() - (uint32_t)p->nPts); ddel += e_ > 0 ? e_ : 0; c_ddel += e_ > 0 ? e_ : 0; }   // now and then the engine makes up a time slightly ahead of now
         if (newest) { ReturnPicture(D, newest); over++; c_over++; } newest = p; pthread_cond_signal(&cv); } pthread_mutex_unlock(&mu);
       if (r < 0 || (r == VDECODE_RESULT_NO_BITSTREAM && (got || us() - t0 > 9000))) break;      // a thread of the library cuts the stream into pictures: "no data" right after the first call only means it is not ready
       if (r == VDECODE_RESULT_NO_FRAME_BUFFER) usleep(1000); }
